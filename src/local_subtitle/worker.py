@@ -7,6 +7,10 @@ import sys
 def main(request_path):
     from .recognition.resources import inspect_model
     request = json.loads(Path(request_path).read_text(encoding="utf-8"))
+    if request.get("device") == "cuda":
+        from .recognition.cuda_runtime import configure_cuda
+        root = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
+        configure_cuda(root / "resources/cuda")
     def output(results, analyze=True):
         if analyze and request.get("event_model_path"):
             from .recognition.audio_events import analyze_results

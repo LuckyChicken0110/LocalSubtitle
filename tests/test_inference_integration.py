@@ -32,3 +32,17 @@ def test_anime_cpu_uses_separate_alignment_model():
     assert max(c["end"] for c in result) > 0.1
     assert max(c["end"] for c in result) <= 3.1
     assert all(c.get("alignment_review") for c in result)
+
+
+@pytest.mark.skipif(not (ROOT / "resources/cuda/nvidia/cublas/bin/cublas64_12.dll").exists() or not (ROOT / "test.mp4").exists(), reason="optional CUDA runtime/user sample absent")
+def test_optional_cuda_loader_enables_real_inference():
+    import ctranslate2
+    if ctranslate2.get_cuda_device_count() == 0:
+        pytest.skip("no CUDA device")
+    from local_subtitle.recognition.cuda_runtime import configure_cuda
+    paths = configure_cuda(ROOT / "resources/cuda")
+    assert paths
+    from local_subtitle.recognition.pipeline import run_worker
+    result = run_worker({"audio": str(ROOT / "test.mp4"), "model_path": str(MODEL), "language": "en", "device": "cuda"}, threading.Event())
+    assert result
+    assert any("Jarvis" in cue["text"] for cue in result)
