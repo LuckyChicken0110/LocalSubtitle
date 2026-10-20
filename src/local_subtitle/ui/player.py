@@ -1,4 +1,4 @@
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoSink
 from PySide6.QtGui import QPainter, QColor
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QSlider, QLabel
@@ -32,6 +32,7 @@ class VideoCanvas(QWidget):
 
 
 class Player(QWidget):
+    failed = Signal(str)
     def __init__(self, parent=None):
         super().__init__(parent)
         layout = QVBoxLayout(self)
@@ -59,6 +60,7 @@ class Player(QWidget):
         self.slider.sliderReleased.connect(lambda: self.seek(self.slider.value()))
         self.play_button.clicked.connect(self.toggle)
         self.player.mediaStatusChanged.connect(self._status)
+        self.player.errorOccurred.connect(lambda error, message: self.failed.emit(message))
 
     def load(self, path):
         self.stop_ms = None

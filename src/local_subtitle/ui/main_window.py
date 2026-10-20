@@ -4,13 +4,13 @@ from pathlib import Path
 import json
 import sys
 from uuid import uuid4
-from PySide6.QtCore import Qt, QStandardPaths
+from PySide6.QtCore import Qt, QStandardPaths, QTimer
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QSplitter,
     QGroupBox, QPushButton, QLabel, QLineEdit, QComboBox, QTableWidget, QTableWidgetItem,
     QFileDialog, QMessageBox, QProgressBar, QHeaderView, QAbstractItemView, QTabWidget)
 from ..domain import LANGUAGES, Clip, Cue, MediaInfo, Project, Settings, validate_clips
-from ..media import probe, export_clip
+from ..media import probe, export_clip, export_preview
 from ..storage import CacheManager, atomic_write, fingerprint, load_project, save_project
 from ..timeline import format_time, parse_time, render_srt
 from ..recognition.pipeline import recognize_clip
@@ -34,6 +34,8 @@ class MainWindow(QMainWindow):
         self.dirty = False
         self.task = None
         self._busy = False
+        self._preview_attempted = False
+        self._pending_preview_error = ""
         self._make_ui()
         self._restore_preferences()
         self._set_busy(False)
@@ -57,6 +59,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.source_label)
         split = QSplitter(Qt.Horizontal)
         self.player = Player()
+        self.player.failed.connect(self._preview_failed)
         split.addWidget(self.player)
         self.clip_box = QGroupBox("片段 · 每段手动指定一种语言")
         right = QVBoxLayout(self.clip_box)
@@ -127,6 +130,10 @@ class MainWindow(QMainWindow):
         self.event_model_path = QLineEdit()
         choose_events = QPushButton("导入声音辅助模型")
         choose_events.clicked.connect(self.choose_event_model)
+        self.japanese_model_path = QLineEdit()
+        self.japanese_model_path.setPlaceholderText("可留空；仅日语片段使用，时间轴由多语言模型独立对齐")
+        choose_japanese = QPushButton("导入日语发声模型")
+        choose_japanese.clicked.connect(self.choose_japanese_model)
         self.bgm_mode = QComboBox()
         self.bgm_mode.addItem("关闭辅助分析（原音识别）", "original")
         self.bgm_mode.addItem("辅助审核：保留全部文字", "review")
@@ -145,17 +152,18 @@ class MainWindow(QMainWindow):
         self.resource_label.setWordWrap(True)
         clear = QPushButton("查看 / 清理裁切与音频缓存")
         clear.clicked.connect(self.clear_cache)
-        for row, (title, widget) in enumerate([("模型目录", self.model_path), ("计算设备", self.device),
-                                                ("声音辅助目录", self.event_model_path), ("BGM / 音效处理", self.bgm_mode),
+        for row, (title, widget) in enumerate([("多语言基线", self.model_path), ("计算设备", self.device),
+                                                ("日语发声模型", self.japanese_model_path), ("声音辅助目录", self.event_model_path), ("BGM / 音效处理", self.bgm_mode),
                                                 ("下载模型", self.download_profile), ("下载来源", self.download_source), ("HTTP 代理", self.proxy)]):
             settings.addWidget(QLabel(title), row, 0)
             settings.addWidget(widget, row, 1)
         settings.addWidget(choose, 0, 2)
-        settings.addWidget(choose_events, 2, 2)
-        settings.addWidget(self.download_button, 7, 1)
-        settings.addWidget(self.resource_label, 8, 1, 1, 2)
-        settings.addWidget(clear, 9, 1)
-        settings.setRowStretch(10, 1)
+        settings.addWidget(choose_japanese, 2, 2)
+        settings.addWidget(choose_events, 3, 2)
+        settings.addWidget(self.download_button, 8, 1)
+        settings.addWidget(self.resource_label, 9, 1, 1, 2)
+        settings.addWidget(clear, 10, 1)
+        settings.setRowStretch(11, 1)
         tabs.addTab(settings_page, "模型与资源")
         self.tabs = tabs
         layout.addWidget(tabs, 2)
@@ -185,6 +193,7 @@ class MainWindow(QMainWindow):
                 saved = json.loads(path.read_text(encoding="utf-8"))
                 self.model_path.setText(saved.get("model_path", ""))
                 self.event_model_path.setText(saved.get("event_model_path", ""))
+                self.japanese_model_path.setText(saved.get("japanese_model_path", ""))
                 self.bgm_mode.setCurrentIndex(max(0, self.bgm_mode.findData(saved.get("bgm_mode", "original"))))
             except (ValueError, OSError):
                 pass
@@ -200,6 +209,12 @@ class MainWindow(QMainWindow):
                 if (candidate / "config.json").exists():
                     self.event_model_path.setText(str(candidate))
                     self.bgm_mode.setCurrentIndex(1)
+                    break
+        if not self.japanese_model_path.text():
+            root = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[3]
+            for candidate in [root / "resources/models/anime-whisper-int8", self.data_root / "models/anime-whisper-int8"]:
+                if (candidate / "config.json").exists():
+                    self.japanese_model_path.setText(str(candidate))
                     break
 
     def _guard(self, operation):
@@ -231,6 +246,28 @@ class MainWindow(QMainWindow):
         self.progress.setRange(0, 0 if busy else 1)
         if not busy:
             self.progress.setValue(0)
+            if self._pending_preview_error:
+                error = self._pending_preview_error
+                self._pending_preview_error = ""
+                QTimer.singleShot(0, lambda: self._preview_failed(error))
+
+    def _preview_failed(self, message):
+        if not self.media:
+            return
+        if self._preview_attempted:
+            self.statusBar().showMessage(f"预览不可用，可继续识别或裁切：{message}")
+            return
+        if self._busy:
+            self._pending_preview_error = message
+            return
+        self._preview_attempted = True
+        media = self.media
+        clip = Clip("preview-all-tracks", 0, media.duration_ms, "en", media.audio_tracks[0].index if media.audio_tracks else -1)
+        target = self.cache.path(self.cache.key(media.path, clip, Settings()), ".mp4")
+        def operation(cancel, progress):
+            progress("原格式预览失败，正在生成保留全部音轨的本地预览缓存")
+            return target if target.exists() else export_preview(media, target, cancel)
+        self._start_task(operation, lambda path: self.player.load(path))
 
     def _start_task(self, operation, callback=None, item_callback=None):
         if self._busy:
@@ -262,6 +299,8 @@ class MainWindow(QMainWindow):
 
     def set_media(self, media: MediaInfo, preview=True):
         self.media = media
+        self._preview_attempted = False
+        self._pending_preview_error = ""
         self.project = Project(source_path=str(media.path), source_fingerprint=fingerprint(media.path), duration_ms=media.duration_ms)
         self.project_path = None
         self.dirty = False
@@ -294,7 +333,7 @@ class MainWindow(QMainWindow):
 
     def add_clip(self):
         candidate = self._clip_from_controls()
-        existing = [c for c in self.project.clips if c.id != "full"]
+        existing = [c for c in self.project.clips if not (c.id == "full" and c.start_ms == 0 and c.end_ms == self.media.duration_ms)]
         if any(c.id == "full" for c in self.project.clips) and self.project.cues:
             raise ValueError("已有全片字幕，请先保存项目并删除全片片段，再重新切片")
         validate_clips(existing + [candidate], self.media.duration_ms)
@@ -313,7 +352,7 @@ class MainWindow(QMainWindow):
         if any(c.clip_id == old.id for c in self.project.cues):
             if QMessageBox.question(self, "更新片段", "修改边界、语言或音轨会清除该片段字幕，继续？") != QMessageBox.Yes:
                 return
-        new = self._clip_from_controls(old.id)
+        new = self._clip_from_controls(uuid4().hex if old.id == "full" else old.id)
         clips = [new if c.id == old.id else c for c in self.project.clips]
         validate_clips(clips, self.media.duration_ms)
         self.project.clips = sorted(clips, key=lambda c: c.start_ms)
@@ -351,9 +390,13 @@ class MainWindow(QMainWindow):
         self.out_time.setText(format_time(clip.end_ms))
         self.language.setCurrentIndex(self.language.findData(clip.language))
         self.audio_track.setCurrentIndex(self.audio_track.findData(clip.audio_stream_index))
+        self.player.set_track(self.audio_track.currentIndex())
 
     def preview_clip(self):
         clip = self.selected_clip()
+        ordinal = self.audio_track.findData(clip.audio_stream_index)
+        self.audio_track.setCurrentIndex(ordinal)
+        self.player.set_track(ordinal)
         self.player.play_range(clip.start_ms, clip.end_ms)
 
     def refresh_cues(self):
@@ -364,7 +407,8 @@ class MainWindow(QMainWindow):
         if 0 <= row < len(self.project.cues):
             cue = self.project.cues[row]
             clip = next(c for c in self.project.clips if c.id == cue.clip_id)
-            self.player.set_track(next(i for i, t in enumerate(self.media.audio_tracks) if t.index == clip.audio_stream_index))
+            self.clip_table.selectRow(next(i for i, c in enumerate(self.project.clips) if c.id == clip.id))
+            self.select_clip()
             self.player.play_range(max(clip.start_ms, cue.start_ms - 200), min(clip.end_ms, cue.end_ms + 200))
 
     def preview_selected_cue(self):
@@ -393,11 +437,13 @@ class MainWindow(QMainWindow):
 
     def _settings(self):
         return Settings(model_path=self.model_path.text().strip(), device=self.device.currentData(),
-                        bgm_mode=self.bgm_mode.currentData(), event_model_path=self.event_model_path.text().strip())
+                        bgm_mode=self.bgm_mode.currentData(), event_model_path=self.event_model_path.text().strip(),
+                        japanese_model_path=self.japanese_model_path.text().strip())
 
     def _save_preferences(self):
         atomic_write(self.data_root / "preferences.json", json.dumps({"model_path": self.model_path.text().strip(),
-            "event_model_path": self.event_model_path.text().strip(), "bgm_mode": self.bgm_mode.currentData()}))
+            "event_model_path": self.event_model_path.text().strip(), "bgm_mode": self.bgm_mode.currentData(),
+            "japanese_model_path": self.japanese_model_path.text().strip()}))
 
     def start_recognition(self, selected_only=False):
         selected = self.selected_clip()
@@ -459,6 +505,17 @@ class MainWindow(QMainWindow):
         self.resource_label.setText("声音辅助模型已导入；默认只提示审核，不自动删除文字")
         self._save_preferences()
 
+    def choose_japanese_model(self):
+        path = QFileDialog.getExistingDirectory(self, "选择可选日语发声模型目录")
+        if path:
+            self._guard(lambda: self._accept_japanese_model(path))
+
+    def _accept_japanese_model(self, path):
+        info = inspect_model(Path(path))
+        self.japanese_model_path.setText(info["path"])
+        self.resource_label.setText("日语发声模型已导入；日语片段将用多语言基线做独立对齐，其他语言不变")
+        self._save_preferences()
+
     def start_download(self):
         profile = self.download_profile.currentData()
         spec = PROFILES[profile]
@@ -467,8 +524,8 @@ class MainWindow(QMainWindow):
             return
         endpoint, proxy = self.download_source.currentData(), self.proxy.text().strip()
         target = Path(parent) / spec["folder"]
-        self._start_task(lambda cancel, progress: download_model(target, cancel=cancel, endpoint=endpoint, proxy=proxy, progress=progress, profile=profile),
-                         self._accept_event_model if spec.get("kind") == "events" else self._accept_model)
+        callback = self._accept_event_model if spec.get("kind") == "events" else self._accept_japanese_model if profile == "anime-int8" else self._accept_model
+        self._start_task(lambda cancel, progress: download_model(target, cancel=cancel, endpoint=endpoint, proxy=proxy, progress=progress, profile=profile), callback)
 
     def export_video(self, cached):
         clip = replace(self.selected_clip())
@@ -481,6 +538,8 @@ class MainWindow(QMainWindow):
             target = Path(name)
             if target.suffix.lower() != ".mp4":
                 target = target.with_suffix(".mp4")
+                if target.exists() and QMessageBox.question(self, "覆盖视频", f"实际导出文件 {target.name} 已存在，是否覆盖？", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                    return
             if target.with_suffix(".srt").exists() and QMessageBox.question(self, "覆盖字幕", "同名 SRT 已存在，是否覆盖？") != QMessageBox.Yes:
                 return
         media = self.media
@@ -547,6 +606,7 @@ class MainWindow(QMainWindow):
                 self.model_path.setText(project.settings.model_path)
                 self.device.setCurrentIndex(self.device.findData(project.settings.device))
                 self.event_model_path.setText(project.settings.event_model_path)
+                self.japanese_model_path.setText(project.settings.japanese_model_path)
                 self.bgm_mode.setCurrentIndex(self.bgm_mode.findData(project.settings.bgm_mode))
                 self.refresh_clips()
                 self.refresh_cues()

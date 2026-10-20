@@ -72,27 +72,37 @@ def run_worker(request: dict, cancel: threading.Event) -> list[dict]:
             raise RuntimeError(f"识别子进程失败；若使用 CUDA，可切回 CPU 重试。\n{details}") from exc
 
 
+def resolve_models(settings: Settings, language: str) -> tuple[Path, Path | None]:
+    base = Path(settings.model_path)
+    if language == "ja" and settings.japanese_model_path and Path(settings.japanese_model_path) != base:
+        return Path(settings.japanese_model_path), base
+    return base, None
+
+
 def recognize_clip(media: MediaInfo, clip: Clip, settings: Settings, cache: CacheManager, cancel: threading.Event) -> list[Cue]:
     from .resources import inspect_model
-    inspect_model(Path(settings.model_path))
+    selected_model, aligner = resolve_models(settings, clip.language)
+    inspect_model(selected_model)
+    if aligner:
+        inspect_model(aligner)
     if settings.bgm_mode != "original":
         from .resources import inspect_event_model
         inspect_event_model(Path(settings.event_model_path))
-    source_record = Path(settings.model_path) / "source.json"
-    alignment_model = ""
+    source_record = selected_model / "source.json"
+    alignment_model = str(aligner) if aligner else ""
     if source_record.exists():
         record = json.loads(source_record.read_text(encoding="utf-8"))
         allowed = record.get("languages")
         if allowed and clip.language not in allowed:
             raise ValueError("该模型只针对日语优化，请为其他语言选择多语言模型")
-        if record.get("requires_alignment"):
-            alignment_model = record.get("alignment_model_path") or str(Path(settings.model_path).parent / "whisper-small")
+        if record.get("requires_alignment") and not alignment_model:
+            alignment_model = record.get("alignment_model_path") or str(selected_model.parent / "whisper-small")
             inspect_model(Path(alignment_model))
     key = cache.key(media.path, clip, settings)
     audio = cache.path(key, ".wav")
     if not audio.exists():
         extract_audio(media, clip, audio, cancel)
-    results = run_worker({"audio": str(audio), "model_path": settings.model_path,
+    results = run_worker({"audio": str(audio), "model_path": str(selected_model),
                           "device": settings.device, "language": clip.language, "alignment_model_path": alignment_model,
                           "event_model_path": settings.event_model_path if settings.bgm_mode != "original" else ""}, cancel)
     return map_results(clip, results, settings.bgm_mode)

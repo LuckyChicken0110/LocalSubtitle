@@ -69,3 +69,12 @@ def test_word_segmentation_preserves_text_and_timing():
     assert [(s["start"], s["end"], s["text"]) for s in result] == [(0.2, 1.0, "At your service."), (2, 2.5, "Jarvis!")]
     japanese = [{"word": "はぁー", "start": 0, "end": 1}, {"word": "はぁ", "start": 1.1, "end": 2}]
     assert split_words(japanese, "ja")[0]["text"] == "はぁーはぁ"
+
+
+def test_optional_japanese_model_does_not_replace_other_languages():
+    from local_subtitle.domain import Settings
+    from local_subtitle.recognition.pipeline import resolve_models
+    settings = Settings(model_path="base", japanese_model_path="anime")
+    assert resolve_models(settings, "ja") == (Path("anime"), Path("base"))
+    for language in ("en", "zh", "ko"):
+        assert resolve_models(settings, language) == (Path("base"), None)

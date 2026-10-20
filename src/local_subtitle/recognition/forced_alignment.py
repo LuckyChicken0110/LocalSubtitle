@@ -8,6 +8,27 @@ from faster_whisper.tokenizer import Tokenizer
 from .segmenting import split_words
 
 
+def repair_word_spans(words: list[dict], duration: float) -> list[dict]:
+    repaired = []
+    pending_text = ""
+    pending_start = None
+    for word in words:
+        start = min(duration, max(0.0, float(word["start"])))
+        end = min(duration, max(0.0, float(word["end"])))
+        if end <= start:
+            pending_text += word["word"]
+            pending_start = start if pending_start is None else min(start, pending_start)
+            continue
+        repaired.append({"word": pending_text + word["word"], "start": min(start, pending_start) if pending_start is not None else start, "end": end})
+        pending_text, pending_start = "", None
+    if pending_text:
+        if repaired:
+            repaired[-1]["word"] += pending_text
+        elif duration > 0:
+            repaired.append({"word": pending_text, "start": 0, "end": duration})
+    return repaired
+
+
 def transcribe_with_aligner(engine, aligner, audio, language):
     tokenizer = Tokenizer(aligner.hf_tokenizer, aligner.model.is_multilingual, task="transcribe", language=language)
     results = []
@@ -29,8 +50,8 @@ def transcribe_with_aligner(engine, aligner, audio, language):
             continue
         features = aligner.feature_extractor(window)
         aligned = aligner.find_alignment(tokenizer, [tokenizer.encode(text)], aligner.encode(features), len(window) // 160)[0]
-        valid = [dict(word=w["word"], start=max(0.0, float(w["start"])), end=min(len(window) / 16000, float(w["end"]))) for w in aligned]
-        valid = [w for w in valid if w["end"] > w["start"] and start <= left + (w["start"] + w["end"]) * 8000 < start + stride]
+        valid = repair_word_spans(aligned, len(window) / 16000)
+        valid = [w for w in valid if start <= left + (w["start"] + w["end"]) * 8000 < start + stride]
         parts = split_words(valid, language)
         if not parts:
             # Keep hard-to-align vocalization text for manual timing review.

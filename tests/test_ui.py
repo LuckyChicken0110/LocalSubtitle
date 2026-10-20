@@ -85,3 +85,96 @@ def test_video_without_audio_still_has_editable_clip(qtbot, tmp_path):
     assert window.project.clips[0].end_ms == 8000
     with pytest.raises(ValueError, match="没有音轨"):
         window.start_recognition()
+
+
+def test_opening_one_track_media_resets_player_audio_selection(qtbot, tmp_path):
+    from local_subtitle.ui.main_window import MainWindow
+    source = tmp_path / "fixture.mp4"
+    source.write_bytes(b"fixture")
+    window = MainWindow(data_root=tmp_path / "data")
+    qtbot.addWidget(window)
+    window.set_media(MediaInfo(source, 10000, audio_tracks=[AudioTrack(1), AudioTrack(2)]), preview=False)
+    window.audio_track.setCurrentIndex(1)
+    assert window.player.track_ordinal == 1
+    window.set_media(MediaInfo(source, 10000, audio_tracks=[AudioTrack(1)]), preview=False)
+    assert window.audio_track.currentIndex() == 0
+    assert window.player.track_ordinal == 0
+
+
+def test_cue_and_clip_replay_use_their_own_audio_track(qtbot, tmp_path):
+    from local_subtitle.ui.main_window import MainWindow
+    from local_subtitle.domain import Clip
+    source = tmp_path / "fixture.mp4"
+    source.write_bytes(b"fixture")
+    window = MainWindow(data_root=tmp_path / "data")
+    qtbot.addWidget(window)
+    window.set_media(MediaInfo(source, 10000, audio_tracks=[AudioTrack(1), AudioTrack(2)]), preview=False)
+    window.project.clips = [Clip("a", 0, 5000, "ja", 1), Clip("b", 5000, 10000, "en", 2)]
+    window.project.cues = [Cue("x", "b", 6000, 7000, "hello")]
+    window.refresh_clips()
+    window.preview_cue(0)
+    assert window.player.track_ordinal == window.audio_track.currentIndex() == 1
+    window.clip_table.selectRow(0)
+    window.preview_clip()
+    assert window.player.track_ordinal == window.audio_track.currentIndex() == 0
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_adding_second_clip_preserves_edited_default(qtbot, tmp_path, legacy):
+    from local_subtitle.ui.main_window import MainWindow
+    source = tmp_path / "fixture.mp4"
+    source.write_bytes(b"fixture")
+    window = MainWindow(data_root=tmp_path / "data")
+    qtbot.addWidget(window)
+    window.set_media(MediaInfo(source, 10000, audio_tracks=[AudioTrack(1)]), preview=False)
+    if legacy:
+        window.project.clips[0].end_ms = 5000
+    else:
+        window.out_time.setText("00:00:05.000")
+        window.update_clip()
+    window.in_time.setText("00:00:05.000")
+    window.out_time.setText("00:00:10.000")
+    window.add_clip()
+    assert [(c.start_ms, c.end_ms) for c in window.project.clips] == [(0, 5000), (5000, 10000)]
+
+
+def test_normalized_export_name_requires_confirmation(qtbot, tmp_path, monkeypatch):
+    from local_subtitle.ui.main_window import MainWindow
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+    source = tmp_path / "fixture.mp4"
+    source.write_bytes(b"fixture")
+    existing = tmp_path / "output.mp4"
+    existing.write_bytes(b"keep")
+    window = MainWindow(data_root=tmp_path / "data")
+    qtbot.addWidget(window)
+    window.set_media(MediaInfo(source, 10000, audio_tracks=[AudioTrack(1)]), preview=False)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(tmp_path / "output.txt"), ""))
+    questions = []
+    def decline(*args):
+        questions.append(args)
+        return QMessageBox.No
+    monkeypatch.setattr(QMessageBox, "question", decline)
+    started = []
+    monkeypatch.setattr(window, "_start_task", lambda *args: started.append(True))
+    window.export_video(False)
+    assert questions
+    assert not started
+    assert existing.read_bytes() == b"keep"
+
+
+@pytest.mark.skipif(not (Path(__file__).parents[1] / "test.mp4").exists(), reason="user sample absent")
+def test_preview_fallback_keeps_original_project_source(qtbot, tmp_path):
+    from local_subtitle.ui.main_window import MainWindow
+    from local_subtitle.media import probe
+    source = Path(__file__).parents[1] / "test.mp4"
+    window = MainWindow(data_root=tmp_path / "data")
+    qtbot.addWidget(window)
+    window.set_media(probe(source), preview=False)
+    window._preview_failed("fixture: unsupported preview")
+    qtbot.waitUntil(lambda: not window._busy, timeout=30000)
+    preview = Path(window.player.player.source().toLocalFile())
+    assert preview != source
+    assert preview.exists()
+    assert window.media.path == source
+    assert Path(window.project.source_path) == source
+    assert window.project.duration_ms == 46976

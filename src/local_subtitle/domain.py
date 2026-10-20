@@ -51,6 +51,7 @@ class Settings:
     device: str = "cpu"
     bgm_mode: str = "original"
     event_model_path: str = ""
+    japanese_model_path: str = ""
 
 
 @dataclass

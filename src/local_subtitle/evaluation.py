@@ -41,7 +41,7 @@ def score_sample(reference: str, hypothesis: str, *, reference_events=(), hypoth
                    abs(reference_events[i][1] - hypothesis_events[j][1])) for j, i in matches.items()]
     return {
         "cer": _distance(ref, hyp) / len(ref) if ref else None,
-        "wer": _distance(reference.split(), hypothesis.split()) / len(reference.split()) if reference.split() else None,
+        "wer": _distance(reference.split(), hypothesis.split()) / len(reference.split()) if reference.split() and not re.search(r"[\u3040-\u30ff\u3400-\u9fff]", reference) else None,
         "inserted_characters": len(hyp) if not ref else None,
         "event_recall": len(matches) / len(reference_events) if reference_events else None,
         "extra_events": len(hypothesis_events) - len(matches),

@@ -98,3 +98,19 @@ def test_silent_video_can_be_cut_without_stt_model(source, tmp_path):
     assert media.audio_tracks == []
     cut = export_clip(media, Clip("silent", 520, 1800, "ja", -1), tmp_path / "cut.mp4", threading.Event())
     assert abs(probe(cut).duration_ms - 1280) <= 45
+
+
+def test_preview_transcode_keeps_all_audio_tracks_and_timebase(source, tmp_path):
+    from local_subtitle.media import probe, export_preview, extract_audio
+    from local_subtitle.domain import Clip
+    import numpy as np
+    media = probe(source)
+    preview = export_preview(media, tmp_path / "preview.mp4", threading.Event())
+    converted = probe(preview)
+    assert len(converted.audio_tracks) == 2
+    assert abs(converted.duration_ms - media.duration_ms) <= 50
+    wav = extract_audio(converted, Clip("a", 0, 2000, "ja", converted.audio_tracks[0].index), tmp_path / "delayed.wav", threading.Event())
+    with wave.open(str(wav)) as stream:
+        samples = np.frombuffer(stream.readframes(stream.getnframes()), dtype=np.int16)
+    assert abs(samples[:14000]).max() < 10
+    assert abs(samples[18000:]).max() > 1000

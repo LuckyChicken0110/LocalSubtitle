@@ -37,7 +37,7 @@ def binary(name: str) -> str:
     raise MediaError(f"缺少 {executable}，请恢复应用 media 目录中的媒体组件")
 
 
-def run_media(args: list[str], cancel: threading.Event | None = None, timeout=3600) -> bytes:
+def run_media(args: list[str], cancel: threading.Event | None = None, timeout=None) -> bytes:
     if cancel and cancel.is_set():
         raise Cancelled("任务已取消")
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -50,7 +50,7 @@ def run_media(args: list[str], cancel: threading.Event | None = None, timeout=36
                     raise Cancelled("任务已取消")
                 if not cancel:
                     time.sleep(0.1)
-                if time.monotonic() - started > timeout:
+                if timeout is not None and time.monotonic() - started > timeout:
                     raise MediaError("媒体处理超时")
             if process.returncode:
                 errors.seek(0)
@@ -126,7 +126,7 @@ def export_clip(media: MediaInfo, clip: Clip, target: Path, cancel: threading.Ev
     if not media.has_video:
         raise MediaError("该文件没有视频画面")
     vf = (f"[0:v:0]setpts=PTS-{media.start_ms / 1000:.6f}/TB,"
-          f"trim=start={clip.start_ms / 1000:.6f}:end={clip.end_ms / 1000:.6f},setpts=PTS-STARTPTS[v]")
+          f"trim=start={clip.start_ms / 1000:.6f}:end={clip.end_ms / 1000:.6f},setpts=PTS-STARTPTS,pad=ceil(iw/2)*2:ceil(ih/2)*2[v]")
     audio_maps = []
     if media.audio_tracks:
         vf += f";[0:{clip.audio_stream_index}]{_audio_filter(media, clip, 48000)}[a]"
@@ -134,3 +134,19 @@ def export_clip(media: MediaInfo, clip: Clip, target: Path, cancel: threading.Ev
     return _produce(["-copyts", "-i", str(media.path), "-filter_complex", vf, "-map", "[v]", *audio_maps,
                      "-c:v", "libopenh264", "-b:v", "4000k", "-pix_fmt", "yuv420p",
                      "-t", f"{(clip.end_ms - clip.start_ms) / 1000:.6f}", "-movflags", "+faststart"], target, cancel)
+
+
+def export_preview(media: MediaInfo, target: Path, cancel: threading.Event) -> Path:
+    """Whole-source preview with every audio track in the same ordinal order."""
+    if Path(target).resolve() == media.path.resolve() or not media.has_video:
+        raise MediaError("无法为该文件生成预览，且不能覆盖原视频")
+    filters = [f"[0:v:0]setpts=PTS-{media.start_ms / 1000:.6f}/TB,scale=w='min(iw,1280)':h='min(ih,720)':force_original_aspect_ratio=decrease:force_divisible_by=2[v]"]
+    maps = ["-map", "[v]"]
+    for ordinal, track in enumerate(media.audio_tracks):
+        clip = Clip("preview", 0, media.duration_ms, "en", track.index)
+        filters.append(f"[0:{track.index}]{_audio_filter(media, clip, 48000)}[a{ordinal}]")
+        maps.extend(["-map", f"[a{ordinal}]", f"-metadata:s:a:{ordinal}", f"language={track.language}",
+                     f"-metadata:s:a:{ordinal}", f"title={track.title}"])
+    return _produce(["-copyts", "-i", str(media.path), "-filter_complex", ";".join(filters), *maps,
+                     "-c:v", "libopenh264", "-b:v", "1800k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
+                     "-t", f"{media.duration_ms / 1000:.6f}", "-movflags", "+faststart"], target, cancel)

@@ -29,6 +29,11 @@ def test_event_matching_is_one_to_one():
     assert result["extra_events"] == 1
 
 
+def test_non_space_language_does_not_report_unsegmented_word_error():
+    from local_subtitle.evaluation import score_sample
+    assert score_sample("你好，欢迎", "你好,欢迎")["wer"] is None
+
+
 if __name__ == "__main__":
     suite = unittest.TestSuite(unittest.FunctionTestCase(f) for name, f in list(globals().items()) if name.startswith("test_"))
     raise SystemExit(not unittest.TextTestRunner().run(suite).wasSuccessful())
