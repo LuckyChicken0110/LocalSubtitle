@@ -1,0 +1,98 @@
+from __future__ import annotations
+import json
+import math
+import re
+from pathlib import Path
+import sys
+import tempfile
+import threading
+from uuid import uuid4
+from ..domain import Clip, Cue, MediaInfo, Settings
+from ..media import extract_audio, run_media
+from ..storage import CacheManager
+
+
+def map_results(clip: Clip, results: list[dict], event_mode="original") -> list[Cue]:
+    cues = []
+    for result in results:
+        if not math.isfinite(float(result["start"])) or not math.isfinite(float(result["end"])):
+            continue
+        start = max(clip.start_ms, clip.start_ms + round(result["start"] * 1000))
+        end = min(clip.end_ms, clip.start_ms + round(result["end"] * 1000))
+        text = result["text"].strip()
+        if end <= start or (not text and not result.get("vocalization_review")):
+            continue
+        reasons = ["自动生成，尚未人工审核"]
+        if result.get("vocalization_review"):
+            reasons.append("可能遗漏人物发声，请回听补录原文；未生成替代标签")
+        if result.get("alignment_review"):
+            reasons.append("日语专用模型采用独立对齐，请重点回听发声和边界")
+        if re.search(r"(.{1,8})\1{7,}", text):
+            reasons.append("长重复输出，可能为真实发声或识别循环；未自动删字")
+        if len(text) / max((end - start) / 1000, 0.1) > 35:
+            reasons.append("文字密度异常，请检查是否为识别循环")
+        if result.get("avg_logprob", 0) < -0.8:
+            reasons.append("识别结果不稳定，请回听")
+        if result.get("no_speech_prob", 0) > 0.5:
+            reasons.append("可能为发声、歌声或音效，请回听")
+        if end - start < 200:
+            reasons.append("短促发声，请检查边界")
+        analysis = result.get("audio_event", {})
+        excluded = False
+        if analysis:
+            reasons.append(analysis["reason"])
+            if event_mode == "conservative" and analysis["action"] == "exclude_candidate":
+                excluded = True
+                reasons.append("保守过滤已排除导出；可在字幕表勾选恢复")
+        cues.append(Cue(uuid4().hex, clip.id, start, end, text, reasons, excluded, analysis))
+    return cues
+
+
+def run_worker(request: dict, cancel: threading.Event) -> list[dict]:
+    # CUDA/native decoder failures are confined to this child process.
+    with tempfile.TemporaryDirectory(prefix="local-subtitle-worker-") as temp:
+        request_path = Path(temp) / "request.json"
+        result_path = Path(temp) / "result.json"
+        error_path = Path(temp) / "error.txt"
+        request = {**request, "_result_path": str(result_path), "_error_path": str(error_path)}
+        request_path.write_text(json.dumps(request), encoding="utf-8")
+        if getattr(sys, "frozen", False):
+            args = [sys.executable, "--worker", str(request_path)]
+        else:
+            args = [sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); from local_subtitle.worker import main; main(sys.argv[2])",
+                    str(Path(__file__).resolve().parents[2]), str(request_path)]
+        try:
+            run_media(args, cancel, timeout=86400)
+            return json.loads(result_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError, RuntimeError) as exc:
+            from ..media import Cancelled
+            if isinstance(exc, Cancelled):
+                raise
+            details = error_path.read_text(encoding="utf-8") if error_path.exists() else str(exc)
+            raise RuntimeError(f"识别子进程失败；若使用 CUDA，可切回 CPU 重试。\n{details}") from exc
+
+
+def recognize_clip(media: MediaInfo, clip: Clip, settings: Settings, cache: CacheManager, cancel: threading.Event) -> list[Cue]:
+    from .resources import inspect_model
+    inspect_model(Path(settings.model_path))
+    if settings.bgm_mode != "original":
+        from .resources import inspect_event_model
+        inspect_event_model(Path(settings.event_model_path))
+    source_record = Path(settings.model_path) / "source.json"
+    alignment_model = ""
+    if source_record.exists():
+        record = json.loads(source_record.read_text(encoding="utf-8"))
+        allowed = record.get("languages")
+        if allowed and clip.language not in allowed:
+            raise ValueError("该模型只针对日语优化，请为其他语言选择多语言模型")
+        if record.get("requires_alignment"):
+            alignment_model = record.get("alignment_model_path") or str(Path(settings.model_path).parent / "whisper-small")
+            inspect_model(Path(alignment_model))
+    key = cache.key(media.path, clip, settings)
+    audio = cache.path(key, ".wav")
+    if not audio.exists():
+        extract_audio(media, clip, audio, cancel)
+    results = run_worker({"audio": str(audio), "model_path": settings.model_path,
+                          "device": settings.device, "language": clip.language, "alignment_model_path": alignment_model,
+                          "event_model_path": settings.event_model_path if settings.bgm_mode != "original" else ""}, cancel)
+    return map_results(clip, results, settings.bgm_mode)

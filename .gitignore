@@ -9,3 +9,6 @@ resources/
 evaluation/audio/
 evaluation/results/
 *.log
+test.mp4
+evaluation/test-probe.json
+release/

@@ -22,6 +22,8 @@ class Cue:
     end_ms: int
     text: str
     review_reasons: list[str] = field(default_factory=list)
+    excluded: bool = False
+    audio_event: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -48,6 +50,7 @@ class Settings:
     model_path: str = ""
     device: str = "cpu"
     bgm_mode: str = "original"
+    event_model_path: str = ""
 
 
 @dataclass
@@ -72,7 +75,7 @@ def validate_clips(clips: list[Clip], duration_ms: int) -> None:
             raise ValueError("用于识别的片段不能重叠")
         if clip.id in ids or not clip.id:
             raise ValueError("片段 ID 重复或为空")
-        if clip.language not in LANGUAGES or type(clip.audio_stream_index) is not int or clip.audio_stream_index < 0:
+        if clip.language not in LANGUAGES or type(clip.audio_stream_index) is not int or clip.audio_stream_index < -1:
             raise ValueError("无效的片段语言或音轨")
         ids.add(clip.id)
         previous_end = clip.end_ms

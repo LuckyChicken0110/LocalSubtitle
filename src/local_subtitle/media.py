@@ -54,7 +54,8 @@ def run_media(args: list[str], cancel: threading.Event | None = None, timeout=36
                     raise MediaError("媒体处理超时")
             if process.returncode:
                 errors.seek(0)
-                raise MediaError(errors.read().decode("utf-8", errors="replace")[-4000:])
+                detail = errors.read().decode("utf-8", errors="replace")[-4000:]
+                raise MediaError(f"子进程退出码 {process.returncode}：\n{detail}")
             output.seek(0)
             return output.read()
         finally:
@@ -84,12 +85,13 @@ def probe(path: Path) -> MediaInfo:
         raise MediaError("无法解析媒体信息") from exc
 
 
-def _check(media, clip, target):
+def _check(media, clip, target, allow_silent=False):
     validate_clips([clip], media.duration_ms)
-    if clip.audio_stream_index not in {t.index for t in media.audio_tracks}:
-        raise MediaError("所选音轨不存在，或视频没有音轨")
     if Path(target).resolve() == media.path.resolve():
         raise MediaError("输出不能覆盖原视频")
+    if clip.audio_stream_index not in {t.index for t in media.audio_tracks}:
+        if not (allow_silent and not media.audio_tracks and clip.audio_stream_index == -1):
+            raise MediaError("所选音轨不存在，或视频没有音轨")
 
 
 def _audio_filter(media, clip, rate=16000):
@@ -120,12 +122,15 @@ def extract_audio(media: MediaInfo, clip: Clip, target: Path, cancel: threading.
 
 
 def export_clip(media: MediaInfo, clip: Clip, target: Path, cancel: threading.Event) -> Path:
-    _check(media, clip, target)
+    _check(media, clip, target, allow_silent=True)
     if not media.has_video:
         raise MediaError("该文件没有视频画面")
     vf = (f"[0:v:0]setpts=PTS-{media.start_ms / 1000:.6f}/TB,"
-          f"trim=start={clip.start_ms / 1000:.6f}:end={clip.end_ms / 1000:.6f},setpts=PTS-STARTPTS[v];"
-          f"[0:{clip.audio_stream_index}]{_audio_filter(media, clip, 48000)}[a]")
-    return _produce(["-copyts", "-i", str(media.path), "-filter_complex", vf, "-map", "[v]", "-map", "[a]",
-                     "-c:v", "libopenh264", "-b:v", "4000k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+          f"trim=start={clip.start_ms / 1000:.6f}:end={clip.end_ms / 1000:.6f},setpts=PTS-STARTPTS[v]")
+    audio_maps = []
+    if media.audio_tracks:
+        vf += f";[0:{clip.audio_stream_index}]{_audio_filter(media, clip, 48000)}[a]"
+        audio_maps = ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
+    return _produce(["-copyts", "-i", str(media.path), "-filter_complex", vf, "-map", "[v]", *audio_maps,
+                     "-c:v", "libopenh264", "-b:v", "4000k", "-pix_fmt", "yuv420p",
                      "-t", f"{(clip.end_ms - clip.start_ms) / 1000:.6f}", "-movflags", "+faststart"], target, cancel)

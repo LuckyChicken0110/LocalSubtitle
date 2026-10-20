@@ -25,6 +25,8 @@ def render_srt(cues: list[Cue], start_ms=0, end_ms=None) -> str:
         raise ValueError("无效的导出范围")
     blocks = []
     for cue in sorted(cues, key=lambda c: (c.start_ms, c.end_ms)):
+        if cue.excluded:
+            continue
         start = max(cue.start_ms, start_ms)
         end = min(cue.end_ms, end_ms) if end_ms is not None else cue.end_ms
         text = cue.text.replace("\r\n", "\n").replace("\r", "\n").strip()

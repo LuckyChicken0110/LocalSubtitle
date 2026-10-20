@@ -68,3 +68,33 @@ def test_corrupt_file_error_is_actionable(tmp_path):
     bad.write_bytes(b"not a video")
     with pytest.raises(MediaError):
         probe(bad)
+
+
+@pytest.mark.parametrize("suffix,video,audio", [
+    ("mp4", "libopenh264", "aac"), ("mov", "libopenh264", "aac"), ("mkv", "mpeg4", "pcm_s16le"),
+    ("avi", "mpeg4", "pcm_s16le"), ("webm", "libvpx-vp9", "libopus"), ("ts", "mpeg2video", "mp2")])
+def test_container_decode_and_source_timebase(source, tmp_path, suffix, video, audio):
+    from local_subtitle.media import probe, extract_audio
+    from local_subtitle.domain import Clip
+    import numpy as np
+    target = tmp_path / ("格式." + suffix)
+    subprocess.run([str(BIN / "ffmpeg.exe"), "-v", "error", "-i", str(source), "-map", "0:v", "-map", "0:2",
+                    "-t", "1", "-c:v", video, "-c:a", audio, str(target)], check=True)
+    media = probe(target)
+    assert media.duration_ms >= 950
+    wav = extract_audio(media, Clip("a", 0, 500, "en", media.audio_tracks[0].index), tmp_path / "decoded.wav", threading.Event())
+    with wave.open(str(wav)) as stream:
+        data = np.frombuffer(stream.readframes(stream.getnframes()), dtype=np.int16)
+    assert len(data) == 8000
+    assert abs(data[:4000]).max() > 1000  # TS nonzero PTS must not become silence.
+
+
+def test_silent_video_can_be_cut_without_stt_model(source, tmp_path):
+    from local_subtitle.media import probe, export_clip
+    from local_subtitle.domain import Clip
+    silent = tmp_path / "silent.mp4"
+    subprocess.run([str(BIN / "ffmpeg.exe"), "-v", "error", "-i", str(source), "-an", "-c:v", "copy", str(silent)], check=True)
+    media = probe(silent)
+    assert media.audio_tracks == []
+    cut = export_clip(media, Clip("silent", 520, 1800, "ja", -1), tmp_path / "cut.mp4", threading.Event())
+    assert abs(probe(cut).duration_ms - 1280) <= 45
