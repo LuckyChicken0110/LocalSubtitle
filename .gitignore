@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+.superpowers/
+build/
+dist/
+resources/
+evaluation/audio/
+evaluation/results/
+*.log

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "status": "Awaiting licensed, independently annotated audio; empty coverage is not a pass",
+  "required_languages": ["zh", "ja", "en", "ko"],
+  "required_categories": ["dialogue", "spoken_onomatopoeia", "laugh", "breath", "cry", "scream", "short_vocalization", "dialogue_music", "dialogue_singing", "singing_only", "effects_only", "silence", "boundary"],
+  "samples": []
+}
