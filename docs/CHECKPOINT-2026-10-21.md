@@ -1,5 +1,9 @@
 # LocalSubtitle 当前恢复点
 
+补充：FLEURS 中日英韩各10条真实朗读样本已完成small CPU基线，完整官方Parquet SHA256与40条音频/原文逐项比对通过。`evaluation/manifest.json`已登记引用、音频哈希与固定源版本；`tools/summarize_fleurs.py`可复核并汇总。raw CER依次24.14%、15.78%、4.26%、7.37%，含标点、仅首10行，无总体准确率结论。日语专用模型同组14.71%。这不是自然动画对白与发声音节验收，覆盖评分仍明确不通过。
+
+用户要求开发测试优先GPU、产品默认CPU。`tools/evaluate_fleurs.py --language en --device cuda`实际10条完成，含逐条加载CPU27.141秒、CUDA15.270秒；CUDA raw CER4.45%与CPU4.26%存在数值路径差异，不承诺逐字相同。输出带设备后缀避免覆盖。Qwen评测环境仍需确认GPU版Torch安装与真实推理，准备脚本 `tools/prepare_torch_cuda.py`只比较进程级直连/代理，不改系统代理。当前发布EXE仍是3ce7927版本；这些评测脚本和资料更新未重新打包。
+
 2026-10-21：目标继续有效，未标记完成。代码、个人试用包和声音专项已有进展；后续先读本文件和 `声音专项验证-2026-10-21.md`，不要重复搭环境或重新下载已有资源。
 
 项目根目录 `D:/Documents/ChatGPT/LocalSubtitle`，分支 `feature/local-subtitle`。确切提交看 `git log -1`；便携目录 `release/LocalSubtitle`，压缩包、源码快照和 SHA256 清单位于 `release/`。
