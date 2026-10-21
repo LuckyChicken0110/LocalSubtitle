@@ -9,3 +9,36 @@ def test_unaligned_tail_and_fully_unaligned_text_survive_for_review():
     from local_subtitle.recognition.forced_alignment import repair_word_spans
     assert repair_word_spans([{"word": "あ", "start": 0, "end": 1}, {"word": "っ", "start": 1, "end": 1}], 2)[0]["word"] == "あっ"
     assert repair_word_spans([{"word": "くぅ…", "start": 0, "end": 0}], 2) == [{"word": "くぅ…", "start": 0, "end": 2}]
+
+
+def test_context_alignment_does_not_overlap_adjacent_owned_windows(monkeypatch):
+    from types import SimpleNamespace
+    import numpy as np
+    from local_subtitle.recognition import forced_alignment as module
+    monkeypatch.setattr(module, "Tokenizer", lambda *args, **kwargs: SimpleNamespace(encode=lambda text: [1]))
+
+    class Engine:
+        def transcribe(self, audio, **kwargs):
+            return iter([SimpleNamespace(text="んぐっ", avg_logprob=0, no_speech_prob=0)]), None
+
+    class Aligner:
+        hf_tokenizer = None
+        model = SimpleNamespace(is_multilingual=True)
+        calls = 0
+
+        def feature_extractor(self, audio):
+            return audio
+
+        def encode(self, features):
+            return features
+
+        def find_alignment(self, *args):
+            self.calls += 1
+            if self.calls == 1:
+                return [[{"word": "んぐっ", "start": 11.7, "end": 11.98}]]
+            return [[{"word": "んぐっ", "start": .92, "end": 2.1}]]
+
+    result = module.transcribe_with_aligner(Engine(), Aligner(), np.ones(24 * 16000), "ja")
+    assert [r["text"] for r in result] == ["んぐっ", "んぐっ"]
+    assert result[1]["start"] >= 12
+    assert result[0]["end"] <= result[1]["start"]

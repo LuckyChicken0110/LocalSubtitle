@@ -17,6 +17,9 @@ This is a local development build. Licenses below apply separately to their comp
 | Hugging Face tokenizers | Apache-2.0; https://github.com/huggingface/tokenizers |
 | huggingface-hub | Apache-2.0; https://github.com/huggingface/huggingface_hub |
 | HTTPX | BSD; https://github.com/encode/httpx |
+| Optional Japanese anime-whisper INT8 weights | Model card declares MIT; quantumcookie/anime-whisper-ct2-int8, derived from litagin/anime-whisper; model card retained with weights |
+| Optional AST AudioSet weights | Xenova/ast-finetuned-audioset-10-10-0.4593; converted from MIT-licensed MIT/ast-finetuned-audioset-10-10-0.4593; auxiliary event classification only |
+| Optional NVIDIA cuBLAS / CUDA runtime | NVIDIA proprietary redistributable licenses, versions 12.9.2.10 / 12.9.79; vendor license and metadata retained in licenses/ when included; not covered by this project's MIT license |
 | PyInstaller bootloader | GPL with distribution exception; https://github.com/pyinstaller/pyinstaller |
 
 The FFmpeg executables are separate programs; the media/ directory contains the corresponding shared libraries. Qt and PySide6 remain dynamically loaded and are not merged into the application's source. Keep the full portable directory, licenses/ and this notice together. Corresponding vendor license texts are collected by the build script. The build records exact versions and FFmpeg configuration. No test video supplied by the user is included in the source snapshot or distributable.

@@ -32,7 +32,7 @@ Windows 原生桌面视频裁切与本地字幕工具。Python 3.12 + PySide6，
 
 ## 平台与已知边界
 
-Windows 为首版；macOS 需要独立构建、签名及媒体/后端验证。CUDA 需要兼容驱动和运行时 DLL，缺失时子进程返回具体错误，可切回 CPU。当前目标机检测到 GPU，但 CUDA 推理缺少 cublas64_12.dll，尚未验收通过。
+Windows 为首版；macOS 需要独立构建、签名及媒体/后端验证。默认 CPU INT8。本机 RTX 5080 已通过真实 CUDA 推理测试，使用程序目录内的 cuBLAS 12.9 和 CUDA runtime 12.9，不修改系统 PATH。其他机器仍需兼容的 NVIDIA 驱动；运行库缺失时会显示具体错误，可切回 CPU。
 
 裁切重新编码为 H.264（OpenH264）/AAC MP4，边界受帧率和采样粒度影响。输入格式取决于实际编解码支持。背景歌声自动排除与非语言发声识别效果仍需专项验证；当前没有宣称已实现可靠的歌声剔除。
 
@@ -40,6 +40,10 @@ Windows 为首版；macOS 需要独立构建、签名及媒体/后端验证。CU
 
 ```powershell
 tools\build.ps1
+# 包含本地已有的三个模型及可选 NVIDIA 运行库：
+tools\build.ps1 -IncludeModels -IncludeCuda
 ```
 
 产物在 release/LocalSubtitle/，双击 LocalSubtitle.exe。便携目录必须整体保留，可独立导入模型。组件来源与许可证见 THIRD_PARTY_NOTICES.md；主程序源代码采用 MIT，第三方组件保持各自许可。
+
+日语专用模型仅用于日语片段，使用 small 模型独立对齐，结果会标记为需核对时间。声音辅助模型用于标记疑似歌声、环境音与遗漏发声；保守模式的排除可以恢复。它不能分离重叠对白与歌声，哭声等发声音节仍需回听校对。

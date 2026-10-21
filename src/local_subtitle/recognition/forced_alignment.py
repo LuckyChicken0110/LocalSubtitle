@@ -57,7 +57,10 @@ def transcribe_with_aligner(engine, aligner, audio, language):
             # Keep hard-to-align vocalization text for manual timing review.
             parts = [{"start": (start - left) / 16000, "end": (min(start + stride, len(audio)) - left) / 16000, "text": text}]
         for part in parts:
-            results.append({**part, "start": part["start"] + left / 16000, "end": part["end"] + left / 16000,
+            # Midpoint assigns text ownership, but context timestamps may still
+            # cross the seam. Bound the displayed span to its owning interval.
+            results.append({**part, "start": max(start / 16000, part["start"] + left / 16000),
+                "end": min(min(start + stride, len(audio)) / 16000, part["end"] + left / 16000),
                 "avg_logprob": min(s.avg_logprob for s in segments), "no_speech_prob": max(s.no_speech_prob for s in segments),
                 "alignment_review": True})
     return results
