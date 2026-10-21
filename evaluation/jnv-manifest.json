@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "source": "https://sites.google.com/site/shinnosuketakamichi/research-topics/jnv_corpus",
+  "authors": "Detai Xin, Shinnosuke Takamichi, Hiroshi Saruwatari",
+  "license": "CC BY-SA 4.0",
+  "reference_kind": "designated recording phrases, not new phonetic transcriptions; raw CER penalizes genuine extra repetitions",
+  "required_languages": [
+    "ja"
+  ],
+  "required_categories": [
+    "laugh",
+    "cry",
+    "scream",
+    "short_vocalization"
+  ],
+  "samples": [
+    {
+      "id": "F1_fear_03_R",
+      "path": "audio/jnv/JNV/F1/F1_fear_03_R.wav",
+      "language": "ja",
+      "categories": [
+        "scream"
+      ],
+      "text": "きゃー",
+      "license": "CC BY-SA 4.0",
+      "reference_verified": true,
+      "quality_eligible": false,
+      "reference_kind": "corpus recording prompt; no precise event timing annotation"
+    },
+    {
+      "id": "F1_happy_00_R",
+      "path": "audio/jnv/JNV/F1/F1_happy_00_R.wav",
+      "language": "ja",
+      "categories": [
+        "laugh"
+      ],
+      "text": "あは",
+      "license": "CC BY-SA 4.0",
+      "reference_verified": true,
+      "quality_eligible": false,
+      "reference_kind": "corpus recording prompt; no precise event timing annotation"
+    },
+    {
+      "id": "F1_happy_07_R",
+      "path": "audio/jnv/JNV/F1/F1_happy_07_R.wav",
+      "language": "ja",
+      "categories": [
+        "laugh"
+      ],
+      "text": "はは",
+      "license": "CC BY-SA 4.0",
+      "reference_verified": true,
+      "quality_eligible": false,
+      "reference_kind": "corpus recording prompt; no precise event timing annotation"
+    },
+    {
+      "id": "F1_sad_01_R",
+      "path": "audio/jnv/JNV/F1/F1_sad_01_R.wav",
+      "language": "ja",
+      "categories": [
+        "cry"
+      ],
+      "text": "うぅ",
+      "license": "CC BY-SA 4.0",
+      "reference_verified": true,
+      "quality_eligible": false,
+      "reference_kind": "corpus recording prompt; no precise event timing annotation"
+    },
+    {
+      "id": "F1_sad_05_R",
+      "path": "audio/jnv/JNV/F1/F1_sad_05_R.wav",
+      "language": "ja",
+      "categories": [
+        "short_vocalization"
+      ],
+      "text": "はぁ",
+      "license": "CC BY-SA 4.0",
+      "reference_verified": true,
+      "quality_eligible": false,
+      "reference_kind": "corpus recording prompt; no precise event timing annotation"
+    },
+    {
+      "id": "F1_surprise_01_R",
+      "path": "audio/jnv/JNV/F1/F1_surprise_01_R.wav",
+      "language": "ja",
+      "categories": [
+        "short_vocalization"
+      ],
+      "text": "あっ",
+      "license": "CC BY-SA 4.0",
+      "reference_verified": true,
+      "quality_eligible": false,
+      "reference_kind": "corpus recording prompt; no precise event timing annotation"
+    },
+    {
+      "id": "M2_fear_03_R",
+      "path": "audio/jnv/JNV/M2/M2_fear_03_R.wav",
+      "language": "ja",
+      "categories": [
+        "scream"
+      ],
+      "text": "きゃー",
+      "license": "CC BY-SA 4.0",
+      "reference_verified": true,
+      "quality_eligible": false,
+      "reference_kind": "corpus recording prompt; no precise event timing annotation"
+    },
+    {
+      "id": "M2_happy_00_R",
+      "path": "audio/jnv/JNV/M2/M2_happy_00_R.wav",
+      "language": "ja",
+      "categories": [
+        "laugh"
+      ],
+      "text": "あは",
+      "license": "CC BY-SA 4.0",
+      "reference_verified": true,
+      "quality_eligible": false,
+      "reference_kind": "corpus recording prompt; no precise event timing annotation"
+    },
+    {
+      "id": "M2_happy_07_R",
+      "path": "audio/jnv/JNV/M2/M2_happy_07_R.wav",
+      "language": "ja",
+      "categories": [
+        "laugh"
+      ],
+      "text": "はは",
+      "license": "CC BY-SA 4.0",
+      "reference_verified": true,
+      "quality_eligible": false,
+      "reference_kind": "corpus recording prompt; no precise event timing annotation"
+    },
+    {
+      "id": "M2_sad_01_R",
+      "path": "audio/jnv/JNV/M2/M2_sad_01_R.wav",
+      "language": "ja",
+      "categories": [
+        "cry"
+      ],
+      "text": "うぅ",
+      "license": "CC BY-SA 4.0",
+      "reference_verified": true,
+      "quality_eligible": false,
+      "reference_kind": "corpus recording prompt; no precise event timing annotation"
+    },
+    {
+      "id": "M2_sad_05_R",
+      "path": "audio/jnv/JNV/M2/M2_sad_05_R.wav",
+      "language": "ja",
+      "categories": [
+        "short_vocalization"
+      ],
+      "text": "はぁ",
+      "license": "CC BY-SA 4.0",
+      "reference_verified": true,
+      "quality_eligible": false,
+      "reference_kind": "corpus recording prompt; no precise event timing annotation"
+    },
+    {
+      "id": "M2_surprise_01_R",
+      "path": "audio/jnv/JNV/M2/M2_surprise_01_R.wav",
+      "language": "ja",
+      "categories": [
+        "short_vocalization"
+      ],
+      "text": "あっ",
+      "license": "CC BY-SA 4.0",
+      "reference_verified": true,
+      "quality_eligible": false,
+      "reference_kind": "corpus recording prompt; no precise event timing annotation"
+    }
+  ]
+}

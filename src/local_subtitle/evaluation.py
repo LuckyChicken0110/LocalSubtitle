@@ -3,6 +3,44 @@ from __future__ import annotations
 import re
 
 
+def evaluate_manifest(manifest: dict, hypotheses: dict) -> dict:
+    """Report measured coverage separately from execution and accuracy.
+
+    Only explicitly eligible, verified references count toward quality coverage.
+    Synthetic or exploratory samples may still be scored as functional fixtures.
+    """
+    vocal_categories = {"spoken_onomatopoeia", "laugh", "breath", "cry", "scream", "short_vocalization"}
+    results, languages, categories, dialogue_languages = [], set(), set(), set()
+    for sample in manifest.get("samples", []):
+        identity = sample["id"]
+        if not sample.get("reference_verified") or not sample.get("license") or not isinstance(sample.get("text"), str):
+            results.append({"id": identity, "status": "unverified_reference"})
+            continue
+        hypothesis = hypotheses.get(identity)
+        if hypothesis is None:
+            results.append({"id": identity, "status": "missing_hypothesis"})
+            continue
+        results.append({"id": identity, "status": "scored", **score_sample(
+            sample["text"], hypothesis["text"], reference_events=sample.get("events", []),
+            hypothesis_events=hypothesis.get("events", []))})
+        if sample.get("quality_eligible") is True:
+            if sample.get("language"):
+                languages.add(sample["language"])
+                if "dialogue" in sample.get("categories", []):
+                    dialogue_languages.add(sample["language"])
+            categories.update(category for category in sample.get("categories", [])
+                              if category not in vocal_categories or sample.get("events"))
+    missing_languages = sorted(set(manifest.get("required_languages", [])) - languages)
+    missing_categories = sorted(set(manifest.get("required_categories", [])) - categories)
+    missing_dialogue_languages = sorted(set(manifest.get("required_languages", [])) - dialogue_languages) if "dialogue" in manifest.get("required_categories", []) else []
+    return {"coverage_complete": bool(languages or categories) and not missing_languages and not missing_categories and not missing_dialogue_languages,
+            "missing_languages": missing_languages, "missing_categories": missing_categories,
+            "missing_dialogue_languages": missing_dialogue_languages,
+            "quality_coverage_languages": sorted(languages), "quality_coverage_categories": sorted(categories),
+            "quality_accepted": False, "quality_note": "Coverage is not accuracy acceptance; thresholds and listening review are separate",
+            "results": results}
+
+
 def _distance(a, b):
     previous = list(range(len(b) + 1))
     for i, x in enumerate(a, 1):

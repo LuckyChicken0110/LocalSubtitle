@@ -80,6 +80,24 @@ class EventClassifier:
         return {**classify_policy(scores), "top_labels": sorted(scores.items(), key=lambda item: item[1], reverse=True)[:10]}
 
 
+def combine_event_evidence(analysis: dict, result: dict) -> dict:
+    """Reversible environment-only candidates using two uncalibrated signals.
+
+    Do not extend this weak-score rule to music/singing: quiet vocals can be
+    hidden underneath music. Missing evidence always leaves the review intact.
+    """
+    labels = analysis.get("top_labels", [])
+    environment = {"Explosion", "Footsteps", "Walk, footsteps", "Gunshot, gunfire", "Engine", "Fire", "Crackle"}
+    speech, vocal = analysis.get("speech", 1), analysis.get("vocalization", 1)
+    noise = analysis.get("non_target", 0)
+    if (analysis.get("action") == "review" and labels and labels[0][0] in environment
+            and speech < .05 and vocal < .02 and noise >= .05 and noise >= 3 * max(speech, vocal)
+            and result.get("no_speech_prob", 0) >= .6 and result.get("avg_logprob", 0) <= -.5):
+        return {**analysis, "action": "exclude_candidate", "joint_environment_candidate": True,
+                "reason": "声音分类与无语音信号共同提示环境音误识别；保守过滤可恢复，请复核"}
+    return analysis
+
+
 def analyze_results(results: list[dict], audio: np.ndarray, folder: Path) -> list[dict]:
     classifier = EventClassifier(folder)
     duration = len(audio) / 16000
@@ -87,7 +105,7 @@ def analyze_results(results: list[dict], audio: np.ndarray, folder: Path) -> lis
         midpoint = (result["start"] + result["end"]) / 2
         left = max(0, min(midpoint - 4, duration - 8))
         right = min(duration, max(midpoint + 4, 8))
-        result["audio_event"] = classifier.classify(audio[int(left * 16000):int(right * 16000)])
+        result["audio_event"] = combine_event_evidence(classifier.classify(audio[int(left * 16000):int(right * 16000)]), result)
     extra = []
     for start in range(0, len(audio), 4 * 16000):
         end = min(start + 4 * 16000, len(audio))

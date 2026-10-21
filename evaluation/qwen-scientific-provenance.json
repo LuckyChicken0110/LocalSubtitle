@@ -1,0 +1,42 @@
+[
+  {
+    "name": "numpy",
+    "version": "2.2.6",
+    "filename": "numpy-2.2.6-cp312-cp312-win_amd64.whl",
+    "url": "https://files.pythonhosted.org/packages/36/fa/8c9210162ca1b88529ab76b41ba02d433fd54fecaf6feb70ef9f124683f1/numpy-2.2.6-cp312-cp312-win_amd64.whl",
+    "size": 12614190,
+    "sha256": "c1f9540be57940698ed329904db803cf7a402f3fc200bfe599334c9bd84a40b2"
+  },
+  {
+    "name": "numba",
+    "version": "0.61.2",
+    "filename": "numba-0.61.2-cp312-cp312-win_amd64.whl",
+    "url": "https://files.pythonhosted.org/packages/68/1d/ddb3e704c5a8fb90142bf9dc195c27db02a08a99f037395503bfbc1d14b3/numba-0.61.2-cp312-cp312-win_amd64.whl",
+    "size": 2831929,
+    "sha256": "97cf4f12c728cf77c9c1d7c23707e4d8fb4632b46275f8f3397de33e5877af18"
+  },
+  {
+    "name": "llvmlite",
+    "version": "0.44.0",
+    "filename": "llvmlite-0.44.0-cp312-cp312-win_amd64.whl",
+    "url": "https://files.pythonhosted.org/packages/e2/3b/a9a17366af80127bd09decbe2a54d8974b6d8b274b39bf47fbaedeec6307/llvmlite-0.44.0-cp312-cp312-win_amd64.whl",
+    "size": 30332380,
+    "sha256": "eae7e2d4ca8f88f89d315b48c6b741dcb925d6a1042da694aa16ab3dd4cbd3a1"
+  },
+  {
+    "name": "scipy",
+    "version": "1.15.3",
+    "filename": "scipy-1.15.3-cp312-cp312-win_amd64.whl",
+    "url": "https://files.pythonhosted.org/packages/e6/eb/3bf6ea8ab7f1503dca3a10df2e4b9c3f6b3316df07f6c0ded94b281c7101/scipy-1.15.3-cp312-cp312-win_amd64.whl",
+    "size": 40966184,
+    "sha256": "52092bc0472cfd17df49ff17e70624345efece4e1a12b23783a1ac59a1b728ed"
+  },
+  {
+    "name": "scikit-learn",
+    "version": "1.6.1",
+    "filename": "scikit_learn-1.6.1-cp312-cp312-win_amd64.whl",
+    "url": "https://files.pythonhosted.org/packages/62/27/585859e72e117fe861c2079bcba35591a84f801e21bc1ab85bce6ce60305/scikit_learn-1.6.1-cp312-cp312-win_amd64.whl",
+    "size": 11110613,
+    "sha256": "70b1d7e85b1c96383f872a519b3375f92f14731e279a7b4c6cfd650cf5dffc52"
+  }
+]

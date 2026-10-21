@@ -178,3 +178,126 @@ def test_preview_fallback_keeps_original_project_source(qtbot, tmp_path):
     assert window.media.path == source
     assert Path(window.project.source_path) == source
     assert window.project.duration_ms == 46976
+
+
+def test_cancel_keeps_completed_clip_and_previous_unfinished_clip(qtbot, tmp_path, monkeypatch):
+    from local_subtitle.domain import Clip
+    from local_subtitle.media import Cancelled
+    from local_subtitle.ui import main_window as module
+    from PySide6.QtWidgets import QMessageBox
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"fixture")
+    window = module.MainWindow(data_root=tmp_path / "data")
+    qtbot.addWidget(window)
+    window.set_media(MediaInfo(source, 10000, audio_tracks=[AudioTrack(1)]), preview=False)
+    window.project.clips = [Clip("a", 0, 5000, "ja", 1), Clip("b", 5000, 10000, "en", 1)]
+    previous = Cue("old", "b", 6000, 7000, "old edited text")
+    window.project.cues = [previous]
+    window.refresh_clips()
+    monkeypatch.setattr(module, "inspect_model", lambda path: None)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.Yes)
+    errors, calls = [], []
+    monkeypatch.setattr(window, "show_error", errors.append)
+    second_started = threading.Event()
+
+    def recognize(media, clip, settings, cache, cancel):
+        calls.append(clip.language)
+        if clip.id == "a":
+            return [Cue("new", "a", 100, 900, "はぁー")]
+        second_started.set()
+        cancel.wait(5)
+        raise Cancelled("任务已取消")
+
+    monkeypatch.setattr(module, "recognize_clip", recognize)
+    window.start_recognition()
+    qtbot.waitUntil(second_started.is_set, timeout=3000)
+    window.cancel_task()
+    qtbot.waitUntil(lambda: not window._busy, timeout=3000)
+    assert calls == ["ja", "en"]
+    assert {c.id for c in window.project.cues} == {"new", "old"}
+    assert next(c for c in window.project.cues if c.id == "old") == previous
+    assert errors and "取消" in errors[0]
+    assert window.recognize_button.isEnabled()
+
+
+@pytest.mark.parametrize("same_content", [True, False])
+def test_relocating_project_verifies_source_and_restores_edits(qtbot, tmp_path, monkeypatch, same_content):
+    from local_subtitle.domain import Project, Clip
+    from local_subtitle.storage import save_project, fingerprint
+    from local_subtitle.ui import main_window as module
+    from PySide6.QtWidgets import QFileDialog
+    original = tmp_path / "original.mp4"
+    original.write_bytes(b"original content")
+    saved = Project(source_path=str(original), source_fingerprint=fingerprint(original), duration_ms=10000,
+                    clips=[Clip("a", 0, 10000, "ja", 1)],
+                    cues=[Cue("edited", "a", 1000, 2000, "んぐっ", ["review"], True)])
+    project_path = tmp_path / "saved.lsub"
+    save_project(saved, project_path)
+    relocated = tmp_path / "新位置.mp4"
+    original.rename(relocated)
+    if not same_content:
+        relocated.write_bytes(b"different content")
+    window = module.MainWindow(data_root=tmp_path / "data")
+    qtbot.addWidget(window)
+    monkeypatch.setattr(window.player, "load", lambda path: None)
+    monkeypatch.setattr(module, "probe", lambda path: MediaInfo(path, 10000, audio_tracks=[AudioTrack(1)]))
+    choices = iter([project_path, relocated])
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(next(choices)), ""))
+    errors = []
+    monkeypatch.setattr(window, "show_error", errors.append)
+    window.open_project_dialog()
+    qtbot.waitUntil(lambda: not window._busy, timeout=3000)
+    if same_content:
+        assert not errors
+        assert window.project.source_path == str(relocated)
+        assert window.project.cues == saved.cues
+        assert window.language.currentData() == "ja"
+        assert not window.dirty
+    else:
+        assert errors and "身份" in errors[0]
+        assert window.media is None
+
+
+def test_explicitly_disabled_optional_models_stay_disabled_after_restart(qtbot, tmp_path, monkeypatch):
+    import json
+    from local_subtitle.ui import main_window as module
+    # Make bundled optional models discoverable without depending on real weights.
+    monkeypatch.setattr(module, "__file__", str(tmp_path / "src/local_subtitle/ui/main_window.py"))
+    for name in ("anime-whisper-int8", "audio-events"):
+        folder = tmp_path / "resources/models" / name
+        folder.mkdir(parents=True)
+        (folder / "config.json").write_text("{}")
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "preferences.json").write_text(json.dumps({"japanese_model_path": "", "event_model_path": "", "bgm_mode": "original"}))
+    window = module.MainWindow(data_root=data)
+    qtbot.addWidget(window)
+    assert window.japanese_model_path.text() == ""
+    assert window.event_model_path.text() == ""
+    assert window.bgm_mode.currentData() == "original"
+
+
+def test_resource_discovery_does_not_override_explicit_original_audio_mode(qtbot, tmp_path, monkeypatch):
+    from local_subtitle.ui import main_window as module
+    monkeypatch.setattr(module, "__file__", str(tmp_path / "src/local_subtitle/ui/main_window.py"))
+    folder = tmp_path / "resources/models/audio-events"
+    folder.mkdir(parents=True)
+    (folder / "config.json").write_text("{}")
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "preferences.json").write_text('{"bgm_mode":"original"}')
+    window = module.MainWindow(data_root=data)
+    qtbot.addWidget(window)
+    assert window.event_model_path.text() == str(folder)
+    assert window.bgm_mode.currentData() == "original"
+
+
+@pytest.mark.parametrize("preferences", ["null", "[]", '{"model_path":12}', '{"bgm_mode":[]}'])
+def test_invalid_preferences_do_not_prevent_startup(qtbot, tmp_path, preferences):
+    from local_subtitle.ui.main_window import MainWindow
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "preferences.json").write_text(preferences)
+    window = MainWindow(data_root=data)
+    qtbot.addWidget(window)
+    assert window.device.currentData() == "cpu"

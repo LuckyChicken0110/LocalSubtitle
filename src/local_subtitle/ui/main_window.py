@@ -188,29 +188,34 @@ class MainWindow(QMainWindow):
 
     def _restore_preferences(self):
         path = self.data_root / "preferences.json"
+        saved = {}
         if path.exists():
             try:
                 saved = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(saved, dict) or any(not isinstance(saved.get(key, ""), str) for key in (
+                        "model_path", "event_model_path", "japanese_model_path", "bgm_mode")):
+                    raise ValueError("无效的偏好设置")
                 self.model_path.setText(saved.get("model_path", ""))
                 self.event_model_path.setText(saved.get("event_model_path", ""))
                 self.japanese_model_path.setText(saved.get("japanese_model_path", ""))
                 self.bgm_mode.setCurrentIndex(max(0, self.bgm_mode.findData(saved.get("bgm_mode", "original"))))
             except (ValueError, OSError):
-                pass
+                saved = {}
         if not self.model_path.text():
             root = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[3]
             for candidate in [root / "resources/models/whisper-small", self.data_root / "models/whisper-small"]:
                 if candidate.exists():
                     self.model_path.setText(str(candidate))
                     break
-        if not self.event_model_path.text():
+        if not self.event_model_path.text() and "event_model_path" not in saved:
             root = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[3]
             for candidate in [root / "resources/models/audio-events", self.data_root / "models/audio-events"]:
                 if (candidate / "config.json").exists():
                     self.event_model_path.setText(str(candidate))
-                    self.bgm_mode.setCurrentIndex(1)
+                    if "bgm_mode" not in saved:
+                        self.bgm_mode.setCurrentIndex(1)
                     break
-        if not self.japanese_model_path.text():
+        if not self.japanese_model_path.text() and "japanese_model_path" not in saved:
             root = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[3]
             for candidate in [root / "resources/models/anime-whisper-int8", self.data_root / "models/anime-whisper-int8"]:
                 if (candidate / "config.json").exists():

@@ -1,12 +1,16 @@
 """Exercise the real packaged exe with bundled resources and system-only PATH."""
 import json
+import argparse
 import os
 from pathlib import Path
 import subprocess
 
 root = Path(__file__).resolve().parents[1]
-package = root / "release/LocalSubtitle"
-target = root / "evaluation/results/portable-current"
+parser = argparse.ArgumentParser()
+parser.add_argument("--package", type=Path, default=root / "release/LocalSubtitle")
+parser.add_argument("--output", type=Path, default=root / "evaluation/results/portable-current")
+arguments = parser.parse_args()
+package, target = arguments.package.absolute(), arguments.output.absolute()
 target.mkdir(parents=True, exist_ok=True)
 environment = dict(os.environ)
 system = Path(environment.get("SystemRoot", r"C:\Windows"))
@@ -14,7 +18,7 @@ environment["PATH"] = os.pathsep.join(map(str, [system / "System32", system]))
 for key in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV"):
     environment.pop(key, None)
 model = package / "resources/models/whisper-small"
-report = {"scope": "actual frozen exe on development host; not a clean Windows VM", "cases": []}
+report = {"scope": "actual frozen exe on development host; not a clean Windows VM", "cases": [], "executable_path": str(package / "LocalSubtitle.exe")}
 
 def invoke(name, flag, request):
     request_path = target / f"{name}-request.json"
@@ -33,6 +37,7 @@ try:
     for name, source, language, device, specialist in [
         ("japanese-ast", "test_.mp4", "ja", "cpu", True),
         ("cuda", "test.mp4", "en", "cuda", False),
+        ("environment-fire", "evaluation/audio/esc50/1-17150-A-12.wav", "ja", "cpu", False),
     ]:
         result_path = target / f"{name}-result.json"
         request = {"audio": str(root / source), "model_path": str(model), "language": language, "device": device,
@@ -40,11 +45,15 @@ try:
         if specialist:
             request.update(model_path=str(package / "resources/models/anime-whisper-int8"),
                            alignment_model_path=str(model), event_model_path=str(package / "resources/models/audio-events"))
+        elif name == "environment-fire":
+            request["event_model_path"] = str(package / "resources/models/audio-events")
         invoke(name, "--worker", request)
         cues = json.loads(result_path.read_text(encoding="utf-8"))
-        assert cues and all(c["end"] > c["start"] for c in cues)
+        assert all(c["end"] > c["start"] for c in cues)
         if specialist:
-            assert all(c.get("alignment_review") and c.get("audio_event") for c in cues)
+            assert cues and all(c.get("alignment_review") and c.get("audio_event") for c in cues)
+        elif name == "environment-fire":
+            assert all(c.get("audio_event", {}).get("action") == "exclude_candidate" for c in cues)
         else:
             assert any("Jarvis" in c["text"] for c in cues)
         report["cases"].append({"name": name, "status": "passed", "cues": len(cues)})

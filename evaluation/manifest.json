@@ -1,20 +1,162 @@
 {
   "version": 1,
   "status": "Partial local evaluation; expressive vocalization references and overlapping dialogue/singing quality are not verified",
-  "required_languages": ["zh", "ja", "en", "ko"],
-  "required_categories": ["dialogue", "spoken_onomatopoeia", "laugh", "breath", "cry", "scream", "short_vocalization", "dialogue_music", "dialogue_singing", "singing_only", "effects_only", "silence", "boundary"],
+  "required_languages": [
+    "zh",
+    "ja",
+    "en",
+    "ko"
+  ],
+  "required_categories": [
+    "dialogue",
+    "spoken_onomatopoeia",
+    "laugh",
+    "breath",
+    "cry",
+    "scream",
+    "short_vocalization",
+    "dialogue_music",
+    "dialogue_singing",
+    "singing_only",
+    "effects_only",
+    "silence",
+    "boundary"
+  ],
   "samples": [
-    {"id":"user-ironman","path":"../test.mp4","language":"en","categories":["dialogue","dialogue_music"],"license":"private user input; local testing only; do not redistribute","reference_verified":false,"result":"results/ironman-events/smoke-result.json"},
-    {"id":"user-short-ja","path":"../test_.mp4","language":"ja","categories":["short_vocalization","spoken_onomatopoeia"],"license":"private user input; local testing only; do not redistribute","reference_verified":false,"result":"results/japanese-anime-current/smoke-result.json"},
-    {"id":"user-crying-ja","path":"../test__.mp4","language":"ja","categories":["dialogue","cry"],"license":"private user input; local testing only; do not redistribute","reference_verified":false,"result":"results/crying-anime-current/smoke-result.json"},
-    {"id":"fleurs-ko-first","path":"audio/fleurs-ko-sample.wav","language":"ko","categories":["dialogue"],"license":"CC BY 4.0; Google FLEURS","reference_verified":true,"text":"다리 밑 수직 간격은 15미터이며, 공사는 2011년 8월에 마무리되었으며, 해당 다리의 통행금지는 2017년 3월까지이다.","reference_kind":"dataset transcript; not independently reannotated in this project","result":"results/language-smoke.json"},
-    {"id":"zh-tts","path":"audio/zh-synthetic.wav","language":"zh","categories":["dialogue"],"license":"locally generated functional test; no third-party recording distributed","reference_verified":true,"text":"你好，欢迎使用本地字幕工具。这里可以裁切视频，并且生成带有时间轴的中文字幕。","reference_kind":"known synthetic input; not natural speech quality evidence","result":"results/language-smoke.json"},
-    {"id":"esc-breath","path":"audio/esc50/1-18631-A-23.wav","categories":["breath"],"license":"CC BY-NC 3.0; ESC-50; individual credits in local source LICENSE","reference_verified":false,"result":"results/event-classifier.json","scope":"event class only; no phonetic transcript"},
-    {"id":"esc-laugh","path":"audio/esc50/1-1791-A-26.wav","categories":["laugh"],"license":"CC BY-NC 3.0; ESC-50; individual credits in local source LICENSE","reference_verified":false,"result":"results/event-classifier.json","scope":"event class only; no phonetic transcript"},
-    {"id":"esc-footsteps","path":"audio/esc50/1-155858-A-25.wav","categories":["effects_only"],"license":"CC BY-NC 3.0; ESC-50; individual credits in local source LICENSE","reference_verified":false,"result":"results/event-classifier.json","scope":"event class only"},
-    {"id":"esc-fire","path":"audio/esc50/1-17150-A-12.wav","categories":["effects_only"],"license":"CC BY-NC 3.0; ESC-50; individual credits in local source LICENSE","reference_verified":false,"result":"results/event-classifier.json","scope":"event class only"},
-    {"id":"daisy-bell","path":"audio/daisy-bell.ogg","language":"en","categories":["singing_only"],"license":"public domain historical recording; Edward M. Favor, 1894","reference_verified":false,"scope":"exploratory classification only; overlap benchmark pending"}
+    {
+      "id": "user-ironman",
+      "path": "../test.mp4",
+      "language": "en",
+      "categories": [
+        "dialogue",
+        "dialogue_music"
+      ],
+      "license": "private user input; local testing only; do not redistribute",
+      "reference_verified": false,
+      "result": "results/ironman-events/smoke-result.json",
+      "quality_eligible": false
+    },
+    {
+      "id": "user-short-ja",
+      "path": "../test_.mp4",
+      "language": "ja",
+      "categories": [
+        "short_vocalization",
+        "spoken_onomatopoeia"
+      ],
+      "license": "private user input; local testing only; do not redistribute",
+      "reference_verified": false,
+      "result": "results/japanese-anime-current/smoke-result.json",
+      "quality_eligible": false
+    },
+    {
+      "id": "user-crying-ja",
+      "path": "../test__.mp4",
+      "language": "ja",
+      "categories": [
+        "dialogue",
+        "cry"
+      ],
+      "license": "private user input; local testing only; do not redistribute",
+      "reference_verified": false,
+      "result": "results/crying-anime-current/smoke-result.json",
+      "quality_eligible": false
+    },
+    {
+      "id": "fleurs-ko-first",
+      "path": "audio/fleurs-ko-sample.wav",
+      "language": "ko",
+      "categories": [
+        "dialogue"
+      ],
+      "license": "CC BY 4.0; Google FLEURS",
+      "reference_verified": true,
+      "text": "다리 밑 수직 간격은 15미터이며, 공사는 2011년 8월에 마무리되었으며, 해당 다리의 통행금지는 2017년 3월까지이다.",
+      "reference_kind": "dataset transcript; not independently reannotated in this project",
+      "result": "results/language-smoke.json",
+      "quality_eligible": true
+    },
+    {
+      "id": "zh-tts",
+      "path": "audio/zh-synthetic.wav",
+      "language": "zh",
+      "categories": [
+        "dialogue"
+      ],
+      "license": "locally generated functional test; no third-party recording distributed",
+      "reference_verified": true,
+      "text": "你好，欢迎使用本地字幕工具。这里可以裁切视频，并且生成带有时间轴的中文字幕。",
+      "reference_kind": "known synthetic input; not natural speech quality evidence",
+      "result": "results/language-smoke.json",
+      "quality_eligible": false
+    },
+    {
+      "id": "esc-breath",
+      "path": "audio/esc50/1-18631-A-23.wav",
+      "categories": [
+        "breath"
+      ],
+      "license": "CC BY-NC 3.0; ESC-50; individual credits in local source LICENSE",
+      "reference_verified": false,
+      "result": "results/event-classifier.json",
+      "scope": "event class only; no phonetic transcript",
+      "quality_eligible": false
+    },
+    {
+      "id": "esc-laugh",
+      "path": "audio/esc50/1-1791-A-26.wav",
+      "categories": [
+        "laugh"
+      ],
+      "license": "CC BY-NC 3.0; ESC-50; individual credits in local source LICENSE",
+      "reference_verified": false,
+      "result": "results/event-classifier.json",
+      "scope": "event class only; no phonetic transcript",
+      "quality_eligible": false
+    },
+    {
+      "id": "esc-footsteps",
+      "path": "audio/esc50/1-155858-A-25.wav",
+      "categories": [
+        "effects_only"
+      ],
+      "license": "CC BY-NC 3.0; ESC-50; individual credits in local source LICENSE",
+      "reference_verified": false,
+      "result": "results/event-classifier.json",
+      "scope": "event class only",
+      "quality_eligible": false
+    },
+    {
+      "id": "esc-fire",
+      "path": "audio/esc50/1-17150-A-12.wav",
+      "categories": [
+        "effects_only"
+      ],
+      "license": "CC BY-NC 3.0; ESC-50; individual credits in local source LICENSE",
+      "reference_verified": false,
+      "result": "results/event-classifier.json",
+      "scope": "event class only",
+      "quality_eligible": false
+    },
+    {
+      "id": "daisy-bell",
+      "path": "audio/daisy-bell.ogg",
+      "language": "en",
+      "categories": [
+        "singing_only"
+      ],
+      "license": "public domain historical recording; Edward M. Favor, 1894",
+      "reference_verified": false,
+      "scope": "exploratory classification only; overlap benchmark pending",
+      "quality_eligible": false
+    }
   ],
   "coverage_complete": false,
-  "missing_quality_evidence": ["independent phonetic references for vocalizations", "scream", "dialogue_singing", "natural Chinese coverage", "multilingual event recall and timing metrics"]
+  "missing_quality_evidence": [
+    "independent phonetic references for vocalizations",
+    "scream",
+    "dialogue_singing",
+    "natural Chinese coverage",
+    "multilingual event recall and timing metrics"
+  ]
 }

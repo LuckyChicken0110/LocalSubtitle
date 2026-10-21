@@ -1,5 +1,6 @@
 from pathlib import Path
 import numpy as np
+import pytest
 
 
 def test_ast_features_match_official_reference():
@@ -55,3 +56,31 @@ def test_untranscribed_vocalization_creates_review_row_without_fake_text():
     assert cues[0].review_reasons
     assert cues[0].text == ""
     assert render_srt(cues) == ""
+
+
+@pytest.mark.parametrize("label,non_target,speech", [("Crackle", .0668, .0176), ("Walk, footsteps", .3241, .0315)])
+def test_joint_non_speech_evidence_flags_environment_hallucinations(monkeypatch, label, non_target, speech):
+    from local_subtitle.recognition import audio_events as module
+    analysis = {"action": "review", "reason": "uncertain", "speech": speech, "vocalization": .0013,
+                "singing": 0, "non_target": non_target, "top_labels": [(label, non_target)]}
+    class Classifier:
+        def __init__(self, folder):
+            pass
+        def classify(self, audio):
+            return dict(analysis)
+    monkeypatch.setattr(module, "EventClassifier", Classifier)
+    result = {"start": 0, "end": 4, "text": "字幕をご視聴頂きましてありがとうございました", "no_speech_prob": .64, "avg_logprob": -.94}
+    items = module.analyze_results([result], np.ones(5 * 16000), Path("unused"))
+    assert items[0]["audio_event"]["action"] == "exclude_candidate"
+    assert items[0]["text"] == result["text"]
+
+
+@pytest.mark.parametrize("speech,vocal,label,no_speech", [(.08, .001, "Crackle", .9), (.01, .03, "Crackle", .9),
+    (.01, .001, "Music", .9), (.01, .001, "Crackle", .2)])
+def test_joint_evidence_does_not_reject_uncertain_voice_or_music(speech, vocal, label, no_speech):
+    from local_subtitle.recognition.audio_events import combine_event_evidence
+    original = {"action": "review", "reason": "uncertain", "speech": speech, "vocalization": vocal,
+                "non_target": .2, "top_labels": [(label, .2)]}
+    result = combine_event_evidence(original, {"no_speech_prob": no_speech, "avg_logprob": -.9})
+    assert result["action"] == "review"
+    assert original["action"] == "review"

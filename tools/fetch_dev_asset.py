@@ -10,6 +10,8 @@ parser.add_argument("url")
 parser.add_argument("size", type=int)
 parser.add_argument("sha256")
 parser.add_argument("target", type=Path)
+parser.add_argument("--proxy", default="", help="HTTP proxy for these curl children only")
+parser.add_argument("--revocation-best-effort", action="store_true", help="Windows: allow an unavailable certificate revocation server; keep certificate validation")
 args = parser.parse_args()
 target = args.target
 target.parent.mkdir(parents=True, exist_ok=True)
@@ -21,7 +23,9 @@ def fetch(index):
     start, end = index * chunk, min((index + 1) * chunk, args.size) - 1
     part = target.with_name(target.name + f".{index:03}.part")
     if not part.exists() or part.stat().st_size != end - start + 1:
-        subprocess.run(["curl.exe", "-f", "-L", "--noproxy", "*", "--retry", "3", "--max-time", "180",
+        route = ["--proxy", args.proxy] if args.proxy else ["--noproxy", "*"]
+        tls = ["--ssl-revoke-best-effort"] if args.revocation_best_effort else []
+        subprocess.run(["curl.exe", "-f", "-L", *route, *tls, "--retry", "3", "--max-time", "180",
                         "--range", f"{start}-{end}", "-sS", "-o", str(part), args.url], check=True)
     if part.stat().st_size != end - start + 1:
         raise RuntimeError(f"Incorrect range length: {index}")
