@@ -1,5 +1,19 @@
 # LocalSubtitle 当前恢复点
 
+## 今晚停止点（用户准备休息）
+
+用户要求再推进一会后存档，今晚停止工作，明天收到继续指令再恢复。Qwen GPU依赖下载已主动停止，下载会话93158已确认退出，不是失联或网络超时。保留44个完整8MiB分块、另有不完整分块，合计414,203,904字节；续传工具会按预期长度跳过完整分块、重取不完整分块。没有安装未完整校验的轮子；`resources/eval-qwen`仍是CPU版Torch。
+
+明天直接从项目根目录执行以下命令续传（无需重下载模型或重新搭建产品环境）：
+
+```powershell
+.\.venv\Scripts\python.exe tools/fetch_dev_asset.py 'https://download-r2.pytorch.org/whl/cu128/torch-2.9.1%2Bcu128-cp312-cp312-win_amd64.whl' 2862033275 3a01f0b64c10a82d444d9fd06b3e8c567b1158b76b2764b8f51bfd8f535064b0 'resources/eval-wheels/torch-2.9.1+cu128-cp312-cp312-win_amd64.whl' --proxy http://127.0.0.1:7897 --revocation-best-effort
+```
+
+路线比较保存在`resources/eval-wheels/torch-cuda-source.json`：直连106566 B/s，代理128576 B/s；只为下载子进程设代理。完整SHA256通过后，才用`resources/eval-qwen/Scripts/python.exe -m pip install --no-deps <本地wheel路径>`替换独立评测环境的Torch；不要改产品venv。检查torch CUDA可用、5080设备名和实际张量计算，再执行`resources/eval-qwen/Scripts/python.exe tools/evaluate_fleurs_qwen.py --language zh --device cuda`。新脚本编译与`--help`通过，但GPU推理尚未执行；不声称QwenGPU已通过。它只评文本，没有字幕时间轴验收。
+
+本次新增的是评测脚本/数据引用/恢复说明，没有产品运行时代码变化。77项产品测试为上一次结果，未冒充今晚重跑。发布包仍来自3ce7927，无需因开发评测脚本更新重新压缩2GB发布包。原计划的精确发声标注、对白叠歌声、干净Windows、增量审查仍未完成。
+
 补充：FLEURS 中日英韩各10条真实朗读样本已完成small CPU基线，完整官方Parquet SHA256与40条音频/原文逐项比对通过。`evaluation/manifest.json`已登记引用、音频哈希与固定源版本；`tools/summarize_fleurs.py`可复核并汇总。raw CER依次24.14%、15.78%、4.26%、7.37%，含标点、仅首10行，无总体准确率结论。日语专用模型同组14.71%。这不是自然动画对白与发声音节验收，覆盖评分仍明确不通过。
 
 用户要求开发测试优先GPU、产品默认CPU。`tools/evaluate_fleurs.py --language en --device cuda`实际10条完成，含逐条加载CPU27.141秒、CUDA15.270秒；CUDA raw CER4.45%与CPU4.26%存在数值路径差异，不承诺逐字相同。输出带设备后缀避免覆盖。Qwen评测环境仍需确认GPU版Torch安装与真实推理，准备脚本 `tools/prepare_torch_cuda.py`只比较进程级直连/代理，不改系统代理。当前发布EXE仍是3ce7927版本；这些评测脚本和资料更新未重新打包。
