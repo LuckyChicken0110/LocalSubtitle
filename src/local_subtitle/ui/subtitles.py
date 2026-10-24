@@ -29,6 +29,13 @@ class SubtitleTable(QTableWidget):
             values = [format_time(cue.start_ms), format_time(cue.end_ms), cue.text, "已排除" if cue.excluded else "待回听" if cue.review_reasons else "已审核", ""]
             for col, value in enumerate(values):
                 item = QTableWidgetItem(value)
+                if col == 2:
+                    history = cue.audio_event.get("_text_retry_history", [])
+                    if isinstance(history, list):
+                        entries = [entry for entry in history if isinstance(entry, dict)
+                                   and isinstance(entry.get("before"), str) and isinstance(entry.get("after"), str)]
+                        item.setToolTip("\n\n".join("补识别原结果：" + entry["before"] + "\n采用备选：" + entry["after"]
+                                                  for entry in entries))
                 if col == 3:
                     item.setFlags(item.flags() & ~Qt.ItemIsEditable)
                     item.setToolTip("\n".join(cue.review_reasons))

@@ -1,5 +1,6 @@
 {
-  "scope": "Actual native Qt task plus real CUDA small inference; adoption dialog simulated Yes, not a human listening judgement",
+  "scope": "Actual native Qt task plus real small inference; adoption and review approval simulated, not human listening judgement",
+  "device": "cuda",
   "phonetic_quality_accepted": false,
   "cases": [
     {
@@ -11,7 +12,8 @@
       "source_end_ms": 1813,
       "original_retained": true,
       "project_roundtrip": true,
-      "srt_text_verified": true
+      "srt_text_verified": true,
+      "review_approval_preserves_history": true
     },
     {
       "id": "M2_sad_regular_43",
@@ -22,7 +24,8 @@
       "source_end_ms": 1318,
       "original_retained": true,
       "project_roundtrip": true,
-      "srt_text_verified": true
+      "srt_text_verified": true,
+      "review_approval_preserves_history": true
     }
   ]
 }

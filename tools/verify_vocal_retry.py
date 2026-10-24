@@ -1,4 +1,5 @@
 """Exercise native-window retry with real audio/models and simulated adoption."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,10 @@ from local_subtitle.timeline import render_srt
 from local_subtitle.ui.main_window import MainWindow
 
 root = Path(__file__).resolve().parents[1]
-target = root / "evaluation/results/vocal-retry-ui"
+parser = argparse.ArgumentParser()
+parser.add_argument("--device", choices=["cpu", "cuda"], default="cuda")
+args = parser.parse_args()
+target = root / f"evaluation/results/vocal-retry-ui-{args.device}"
 target.mkdir(exist_ok=True)
 app = QApplication.instance() or QApplication([])
 # The offscreen Qt platform lacks Windows' native font discovery. Load the
@@ -25,7 +29,8 @@ if font.exists():
     families = QFontDatabase.applicationFontFamilies(font_id)
     if families:
         app.setFont(QFont(families[0], 9))
-report = {"scope": "Actual native Qt task plus real CUDA small inference; adoption dialog simulated Yes, not a human listening judgement",
+report = {"scope": "Actual native Qt task plus real small inference; adoption and review approval simulated, not human listening judgement",
+          "device": args.device,
           "phonetic_quality_accepted": False, "cases": []}
 old_question = QMessageBox.question
 try:
@@ -45,7 +50,7 @@ try:
         window.cue_table.selectRow(0)
         window.model_path.setText(str(root / "resources/models/whisper-small"))
         window.japanese_model_path.setText(str(root / "resources/models/anime-whisper-int8"))
-        window.device.setCurrentIndex(window.device.findData("cuda"))
+        window.device.setCurrentIndex(window.device.findData(args.device))
         window.bgm_mode.setCurrentIndex(window.bgm_mode.findData("original"))
         prompts, errors = [], []
         def question(*args):
@@ -80,12 +85,22 @@ try:
         save_project(window.project, path)
         restored = load_project(path)
         assert restored.cues == window.project.cues
+        window.cue_table.selectRow(0)
+        window.approve_cues()
+        assert not cue.review_reasons
+        save_project(window.project, path)
+        window.project = load_project(path)
+        window.refresh_cues()
+        assert window.cue_table.item(0, 3).text() == "已审核"
+        assert "原结果：…" in window.cue_table.item(0, 2).toolTip()
+        restored = window.project
         srt = render_srt(restored.cues)
         assert cue.text in srt and "…" not in srt
         atomic_write(target / (identity + ".srt"), srt)
         report["cases"].append({"id": identity, "before": "…", "after": cue.text,
             "seconds": time.monotonic() - started, "source_start_ms": cue.start_ms, "source_end_ms": cue.end_ms,
-            "original_retained": True, "project_roundtrip": True, "srt_text_verified": True})
+            "original_retained": True, "project_roundtrip": True, "srt_text_verified": True,
+            "review_approval_preserves_history": True})
         window.dirty = False
         if speaker == "F1":
             window.show()

@@ -453,6 +453,14 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage("未采用备选，原结果已保留")
                 return
             original = cue.text
+            # Keep durable audit evidence separate from review flags, which
+            # are intentionally cleared by "确认已审核". The opaque evidence
+            # dict preserves compatibility with existing version-1 projects.
+            history = cue.audio_event.get("_text_retry_history", [])
+            if not isinstance(history, list):
+                history = []
+            cue.audio_event = {**cue.audio_event, "_text_retry_history": [*history,
+                {"before": original, "after": candidate}]}
             cue.text = candidate
             cue.review_reasons = [("补识别前提示：" + reason if reason.startswith("仅有标点或符号") else reason)
                                   for reason in cue.review_reasons]
@@ -460,7 +468,7 @@ class MainWindow(QMainWindow):
             cue.review_reasons.append("已采用同语言通用模型备选，请回听审核发声与边界")
             self.refresh_cues()
             self.mark_dirty()
-            self.statusBar().showMessage("已采用补识别备选，原结果保留在审核说明中；请回听确认")
+            self.statusBar().showMessage("已采用补识别备选；鼠标停在原文上可查看历史，请回听确认")
 
         self._start_task(operation, accept)
 

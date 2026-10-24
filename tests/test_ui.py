@@ -91,6 +91,14 @@ def test_retry_selected_cue_uses_own_range_language_and_preserves_original(qtbot
         restored = load_project(path).cues[0]
         assert restored.text == "はぁ" and restored.excluded
         assert any("原结果：…" in reason for reason in restored.review_reasons)
+        window.cue_table.selectRow(0)
+        window.approve_cues()
+        save_project(window.project, path)
+        window.project = load_project(path)
+        window.refresh_cues()
+        assert "原结果：…" in window.cue_table.item(0, 2).toolTip()
+        # An excluded row stays excluded; approving doesn't re-enable export.
+        assert window.cue_table.item(0, 3).text() == "已排除"
 
 
 def test_cue_retry_keeps_separate_english_words_readable(qtbot, tmp_path, monkeypatch):
