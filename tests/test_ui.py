@@ -42,6 +42,111 @@ def test_refresh_existing_selection_updates_language_controls(qtbot, tmp_path):
     assert window.language.currentData() == "ko"
 
 
+@pytest.mark.parametrize("accept", [True, False])
+def test_retry_selected_cue_uses_own_range_language_and_preserves_original(qtbot, tmp_path, monkeypatch, accept):
+    from local_subtitle.ui import main_window as module
+    from PySide6.QtWidgets import QMessageBox
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"fixture")
+    window = module.MainWindow(data_root=tmp_path / "data")
+    qtbot.addWidget(window)
+    window.set_media(MediaInfo(source, 20000, audio_tracks=[AudioTrack(1)]), preview=False)
+    clip = window.project.clips[0]
+    clip.language = "ja"
+    selected = Cue("target", clip.id, 5000, 7000, "…", ["仅有标点或符号，未识别出文字"], True)
+    other = Cue("other", clip.id, 9000, 10000, "手工保留")
+    window.project.cues = [selected, other]
+    window.refresh_cues()
+    window.cue_table.selectRow(0)
+    window.model_path.setText(str(tmp_path / "baseline"))
+    window.japanese_model_path.setText(str(tmp_path / "specialist"))
+    window.language.setCurrentIndex(window.language.findData("en"))
+    monkeypatch.setattr(module, "inspect_model", lambda path: None)
+    requests, questions = [], []
+    def recognize(media, retry_clip, settings, cache, cancel):
+        requests.append((retry_clip, settings))
+        return [Cue("candidate", retry_clip.id, 5200, 6600, "はぁ")]
+    monkeypatch.setattr(module, "recognize_clip", recognize)
+    def question(*args):
+        questions.append(args[2])
+        assert selected.text == "…"  # No change before explicit adoption.
+        return QMessageBox.Yes if accept else QMessageBox.No
+    monkeypatch.setattr(QMessageBox, "question", question)
+    window.retry_selected_cue()
+    qtbot.waitUntil(lambda: not window._busy, timeout=3000)
+    assert len(requests) == 1
+    assert (requests[0][0].start_ms, requests[0][0].end_ms, requests[0][0].language) == (5000, 7000, "ja")
+    assert requests[0][1].japanese_model_path == ""
+    assert questions and "はぁ" in questions[0]
+    assert selected.text == ("はぁ" if accept else "…")
+    assert selected.excluded and (selected.start_ms, selected.end_ms) == (5000, 7000)
+    assert other.text == "手工保留"
+    assert window.dirty is accept
+    assert ("已采用" if accept else "原结果已保留") in window.statusBar().currentMessage()
+    if accept:
+        assert any("原结果：…" in reason for reason in selected.review_reasons)
+        from local_subtitle.storage import save_project, load_project
+        path = tmp_path / "retry.lsub"
+        save_project(window.project, path)
+        restored = load_project(path).cues[0]
+        assert restored.text == "はぁ" and restored.excluded
+        assert any("原结果：…" in reason for reason in restored.review_reasons)
+
+
+def test_cue_retry_keeps_separate_english_words_readable(qtbot, tmp_path, monkeypatch):
+    from local_subtitle.ui import main_window as module
+    from PySide6.QtWidgets import QMessageBox
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"fixture")
+    window = module.MainWindow(data_root=tmp_path / "data")
+    qtbot.addWidget(window)
+    window.set_media(MediaInfo(source, 5000, audio_tracks=[AudioTrack(1)]), preview=False)
+    window.project.clips[0].language = "en"
+    cue = Cue("user", window.project.clips[0].id, 1000, 3000, "…")
+    window.project.cues = [cue]
+    window.refresh_cues()
+    window.cue_table.selectRow(0)
+    monkeypatch.setattr(module, "inspect_model", lambda path: None)
+    monkeypatch.setattr(module, "recognize_clip", lambda media, clip, *args: [
+        Cue("one", clip.id, 1000, 2000, "hello"), Cue("two", clip.id, 2000, 3000, "world")])
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.Yes)
+    window.retry_selected_cue()
+    qtbot.waitUntil(lambda: not window._busy, timeout=3000)
+    assert cue.text == "hello\nworld"
+
+
+@pytest.mark.parametrize("outcome", ["error", "cancel", "empty", "punctuation"])
+def test_cue_retry_failure_or_no_words_keeps_user_result(qtbot, tmp_path, monkeypatch, outcome):
+    from local_subtitle.ui import main_window as module
+    from local_subtitle.media import Cancelled
+    from PySide6.QtWidgets import QMessageBox
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"fixture")
+    window = module.MainWindow(data_root=tmp_path / "data")
+    qtbot.addWidget(window)
+    window.set_media(MediaInfo(source, 5000, audio_tracks=[AudioTrack(1)]), preview=False)
+    cue = Cue("user", window.project.clips[0].id, 1000, 2000, "手工原文", ["旧审核"])
+    window.project.cues = [cue]
+    window.refresh_cues()
+    window.cue_table.selectRow(0)
+    monkeypatch.setattr(module, "inspect_model", lambda path: None)
+    errors, questions = [], []
+    monkeypatch.setattr(window, "show_error", errors.append)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: questions.append(args) or QMessageBox.Yes)
+    def recognize(media, retry_clip, settings, cache, cancel):
+        if outcome == "error":
+            raise RuntimeError("recognition failed")
+        if outcome == "cancel":
+            raise Cancelled("任务已取消")
+        return [] if outcome == "empty" else [Cue("p", retry_clip.id, 1000, 2000, "…")]
+    monkeypatch.setattr(module, "recognize_clip", recognize)
+    window.retry_selected_cue()
+    qtbot.waitUntil(lambda: not window._busy, timeout=3000)
+    assert cue.text == "手工原文" and cue.review_reasons == ["旧审核"]
+    assert not window.dirty and not questions
+    assert bool(errors) == (outcome in ("error", "cancel"))
+
+
 def test_worker_reports_error_and_can_cancel(qtbot):
     from local_subtitle.ui.workers import Task
     from local_subtitle.media import Cancelled

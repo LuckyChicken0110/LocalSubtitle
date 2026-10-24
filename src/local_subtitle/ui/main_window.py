@@ -3,6 +3,7 @@ from dataclasses import replace
 from pathlib import Path
 import json
 import sys
+import unicodedata
 from uuid import uuid4
 from PySide6.QtCore import Qt, QStandardPaths, QTimer
 from PySide6.QtGui import QAction
@@ -112,7 +113,7 @@ class MainWindow(QMainWindow):
         self.cue_table.cellDoubleClicked.connect(lambda row, col: self.preview_cue(row))
         sublayout.addWidget(self.cue_table)
         subbuttons = QHBoxLayout()
-        for title, method in [("回听选中句", self.preview_selected_cue), ("补一条字幕", self.add_cue),
+        for title, method in [("回听选中句", self.preview_selected_cue), ("补识别选中句", self.retry_selected_cue), ("补一条字幕", self.add_cue),
                               ("删除选中字幕", self.delete_cues), ("确认已审核", self.approve_cues)]:
             button = QPushButton(title)
             button.clicked.connect(lambda checked=False, f=method: self._guard(f))
@@ -420,6 +421,48 @@ class MainWindow(QMainWindow):
         rows = self.cue_table.selected_rows()
         if rows:
             self.preview_cue(rows[0])
+
+    def retry_selected_cue(self):
+        if self._busy:
+            return
+        rows = self.cue_table.selected_rows()
+        if not self.media or len(rows) != 1:
+            raise ValueError("请只选中一条需要补识别的字幕")
+        cue = self.project.cues[rows[0]]
+        owner = next(c for c in self.project.clips if c.id == cue.clip_id)
+        retry_clip = Clip("cue-retry-" + cue.id, cue.start_ms, cue.end_ms, owner.language, owner.audio_stream_index)
+        settings = replace(self._settings(), japanese_model_path="")
+        inspect_model(Path(settings.model_path))
+        media = self.media
+
+        def operation(cancel, progress):
+            progress("正在用通用模型补识别选中句；原结果保留，完成后可查看备选")
+            return recognize_clip(media, retry_clip, settings, self.cache, cancel)
+
+        def accept(results):
+            candidate = "\n".join(c.text for c in results if c.text.strip()).strip()
+            if not candidate or not any(unicodedata.category(c)[0] in {"L", "N"} for c in candidate):
+                self.statusBar().showMessage("本次未得到备选文字，原结果已保留；可回听手动补录")
+                return
+            if candidate == cue.text:
+                self.statusBar().showMessage("备选文字与原结果相同，未作修改")
+                return
+            if QMessageBox.question(self, "查看补识别备选",
+                    f"原结果：{cue.text}\n\n备选文字：{candidate}\n\n备选也可能有错。采用这段文字？时间和导出勾选保持原状。",
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                self.statusBar().showMessage("未采用备选，原结果已保留")
+                return
+            original = cue.text
+            cue.text = candidate
+            cue.review_reasons = [("补识别前提示：" + reason if reason.startswith("仅有标点或符号") else reason)
+                                  for reason in cue.review_reasons]
+            cue.review_reasons.append("补识别原结果：" + original)
+            cue.review_reasons.append("已采用同语言通用模型备选，请回听审核发声与边界")
+            self.refresh_cues()
+            self.mark_dirty()
+            self.statusBar().showMessage("已采用补识别备选，原结果保留在审核说明中；请回听确认")
+
+        self._start_task(operation, accept)
 
     def add_cue(self):
         clip = self.selected_clip()
