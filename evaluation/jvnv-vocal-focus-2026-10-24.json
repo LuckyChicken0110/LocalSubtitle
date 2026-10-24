@@ -1,0 +1,371 @@
+{
+  "engine": "anime",
+  "device": "cuda",
+  "license": "CC BY-SA 4.0; JVNV authors",
+  "homepage": "https://sites.google.com/site/shinnosuketakamichi/research-topics/jvnv_corpus",
+  "selection": [
+    "jvnv_v1/F1/sad/regular/F1_sad_regular_29.wav",
+    "jvnv_v1/F1/sad/regular/F1_sad_regular_43.wav",
+    "jvnv_v1/F1/fear/regular/F1_fear_regular_08.wav",
+    "jvnv_v1/F1/surprise/regular/F1_surprise_regular_04.wav",
+    "jvnv_v1/M2/sad/regular/M2_sad_regular_29.wav",
+    "jvnv_v1/M2/sad/regular/M2_sad_regular_43.wav",
+    "jvnv_v1/M2/fear/regular/M2_fear_regular_08.wav",
+    "jvnv_v1/M2/surprise/regular/M2_surprise_regular_04.wav"
+  ],
+  "selection_sha256": "f9039c50aa0e293f648009e6e17e09d876186ff376fb519f82e9fcb308dd0e64",
+  "reference_kind": "official recording script and NV interval labels; not independently reannotated phonetic repetitions",
+  "scope": "Acted dialogue recordings; NV crop text and full dialogue scored separately; classifier-derived NV cue proposals are coarse",
+  "quality_accepted": false,
+  "authors": "Detai Xin, Junfeng Jiang, Shinnosuke Takamichi, Yuki Saito, Akiko Aizawa, Hiroshi Saruwatari",
+  "cases": [
+    {
+      "id": "F1_sad_regular_29",
+      "source": "jvnv_v1/F1/sad/regular/F1_sad_regular_29.wav",
+      "audio_sha256": "5244543a70d9ee2f2ce2918323a415e4d4e4deebc9e3fd36afcab5248d4563ef",
+      "label_sha256": "2125d7b53277b3cabed2d6e9a8663304ef6a5a04963b283ad6ec83be56f41aad",
+      "reference": "えーん、大好きだった船が沈没してしまって、もう二度と乗れないと思うと胸が痛い。",
+      "text": "…うぅぅ…大好きだった船が沈没してしまって…もう二度と乗れないと思うと、胸が痛い…",
+      "nv_intervals_seconds": [
+        [
+          0.534965,
+          2.826012
+        ]
+      ],
+      "full_metrics": {
+        "cer": 0.20512820512820512,
+        "wer": null,
+        "inserted_characters": null,
+        "event_recall": 1.0,
+        "extra_events": 1,
+        "max_matched_boundary_error_ms": 3034
+      },
+      "nv_candidate_proposals_ms": [
+        [
+          0,
+          5860
+        ],
+        [
+          5860,
+          11240
+        ]
+      ],
+      "excluded_candidates": 0,
+      "nv_crops": [
+        {
+          "start": 0.534965,
+          "end": 2.826012,
+          "designated_nv_text": "えーん",
+          "text": "ううぅ…",
+          "diagnostic_prompt_cer": 1.3333333333333333
+        }
+      ]
+    },
+    {
+      "id": "F1_sad_regular_43",
+      "source": "jvnv_v1/F1/sad/regular/F1_sad_regular_43.wav",
+      "audio_sha256": "0975d6c57b031e6f62d5b956d077e82b4bf5307d79482a2c12e35ca40764cd36",
+      "label_sha256": "7c0a12303220d3e048ac0c203497e14dc987fd15f376449c695ee2a196396f63",
+      "reference": "はぁー、今日も寝坊してしまって、会社に遅刻しちゃった。",
+      "text": "…はぁ…今日も寝坊してしまって、会社に遅刻しちゃった",
+      "nv_intervals_seconds": [
+        [
+          0.541213,
+          1.813063
+        ]
+      ],
+      "full_metrics": {
+        "cer": 0.14814814814814814,
+        "wer": null,
+        "inserted_characters": null,
+        "event_recall": 0.0,
+        "extra_events": 2,
+        "max_matched_boundary_error_ms": null
+      },
+      "nv_candidate_proposals_ms": [
+        [
+          0,
+          5840
+        ],
+        [
+          5840,
+          8320
+        ]
+      ],
+      "excluded_candidates": 0,
+      "nv_crops": [
+        {
+          "start": 0.541213,
+          "end": 1.813063,
+          "designated_nv_text": "はぁー",
+          "text": "…",
+          "diagnostic_prompt_cer": 1.0
+        }
+      ]
+    },
+    {
+      "id": "F1_fear_regular_08",
+      "source": "jvnv_v1/F1/fear/regular/F1_fear_regular_08.wav",
+      "audio_sha256": "e92e63b2f34e97fad623f656e810ee4e9745da882cf19e9c878eab5f9feabe6a",
+      "label_sha256": "9960827fc30d516dc0ef5fed5c857a8c35e3cba02e9163c5caefc6fda18aba95",
+      "reference": "きゃあ、ここは夜遊びする場所じゃない。周りが物騒な感じがして、怖い。",
+      "text": "…きゃっ!?ここは夜遊びする場所じゃない。周りが物騒な感じがして、怖い…",
+      "nv_intervals_seconds": [
+        [
+          0.54006,
+          1.305964
+        ]
+      ],
+      "full_metrics": {
+        "cer": 0.14705882352941177,
+        "wer": null,
+        "inserted_characters": null,
+        "event_recall": 1.0,
+        "extra_events": 2,
+        "max_matched_boundary_error_ms": 540
+      },
+      "nv_candidate_proposals_ms": [
+        [
+          0,
+          1780
+        ],
+        [
+          1780,
+          5620
+        ],
+        [
+          5620,
+          9400
+        ]
+      ],
+      "excluded_candidates": 0,
+      "nv_crops": [
+        {
+          "start": 0.54006,
+          "end": 1.305964,
+          "designated_nv_text": "きゃあ",
+          "text": "きゃあっ!?",
+          "diagnostic_prompt_cer": 1.0
+        }
+      ]
+    },
+    {
+      "id": "F1_surprise_regular_04",
+      "source": "jvnv_v1/F1/surprise/regular/F1_surprise_regular_04.wav",
+      "audio_sha256": "e0db0ac49720ec2f560ee47c0e5e61f08dfcae3d0abb9d342a094286d30adb7f",
+      "label_sha256": "1e755418c7281c046338bf9098af0d5cd4ff17b4b721e8aabe619b9e28c19dbc",
+      "reference": "あっ、彼のプレゼンテーションが評価されて、昇進したんですか？すごい！",
+      "text": "…あ!彼のプレゼンテーションが評価されて、昇進したんですか?すごい!",
+      "nv_intervals_seconds": [
+        [
+          0.417709,
+          1.013459
+        ]
+      ],
+      "full_metrics": {
+        "cer": 0.14705882352941177,
+        "wer": null,
+        "inserted_characters": null,
+        "event_recall": 1.0,
+        "extra_events": 2,
+        "max_matched_boundary_error_ms": 447
+      },
+      "nv_candidate_proposals_ms": [
+        [
+          0,
+          1460
+        ],
+        [
+          1460,
+          5560
+        ],
+        [
+          5560,
+          6820
+        ]
+      ],
+      "excluded_candidates": 0,
+      "nv_crops": [
+        {
+          "start": 0.417709,
+          "end": 1.013459,
+          "designated_nv_text": "あっ",
+          "text": "あ…",
+          "diagnostic_prompt_cer": 0.5
+        }
+      ]
+    },
+    {
+      "id": "M2_sad_regular_29",
+      "source": "jvnv_v1/M2/sad/regular/M2_sad_regular_29.wav",
+      "audio_sha256": "23bd32b23f5b0e63bc78887741b1455061971968490e8f56c02c4351eca970bb",
+      "label_sha256": "0819f70790f75bd6cca798ff828516e7d8dc9f7a941d010cc69f47ad03709fa2",
+      "reference": "えーん、大好きだった船が沈没してしまって、もう二度と乗れないと思うと胸が痛い。",
+      "text": "ぐぅぅ…大好きだった船が沈没してしまって、もう二度と乗れないと思うと胸が痛い…",
+      "nv_intervals_seconds": [
+        [
+          0.409683,
+          2.447591
+        ]
+      ],
+      "full_metrics": {
+        "cer": 0.1282051282051282,
+        "wer": null,
+        "inserted_characters": null,
+        "event_recall": 1.0,
+        "extra_events": 1,
+        "max_matched_boundary_error_ms": 3412
+      },
+      "nv_candidate_proposals_ms": [
+        [
+          0,
+          5860
+        ],
+        [
+          5860,
+          8460
+        ]
+      ],
+      "excluded_candidates": 0,
+      "nv_crops": [
+        {
+          "start": 0.409683,
+          "end": 2.447591,
+          "designated_nv_text": "えーん",
+          "text": "ーっ!",
+          "diagnostic_prompt_cer": 1.0
+        }
+      ]
+    },
+    {
+      "id": "M2_sad_regular_43",
+      "source": "jvnv_v1/M2/sad/regular/M2_sad_regular_43.wav",
+      "audio_sha256": "229841e4a35681bf4764a29a90f8cc55bf7058c3a558ea6df0260603eceb3690",
+      "label_sha256": "1275b42d36a262a5acbc07e1acd89c9d3d67aa2fe188586bdd68f0ceec0fa25b",
+      "reference": "はぁー、今日も寝坊してしまって、会社に遅刻しちゃった。",
+      "text": "はぁ…今日も寝坊してしまって、会社に遅刻しちゃった…",
+      "nv_intervals_seconds": [
+        [
+          0.53013,
+          1.317962
+        ]
+      ],
+      "full_metrics": {
+        "cer": 0.1111111111111111,
+        "wer": null,
+        "inserted_characters": null,
+        "event_recall": 0.0,
+        "extra_events": 1,
+        "max_matched_boundary_error_ms": null
+      },
+      "nv_candidate_proposals_ms": [
+        [
+          0,
+          5820
+        ]
+      ],
+      "excluded_candidates": 0,
+      "nv_crops": [
+        {
+          "start": 0.53013,
+          "end": 1.317962,
+          "designated_nv_text": "はぁー",
+          "text": "…",
+          "diagnostic_prompt_cer": 1.0
+        }
+      ]
+    },
+    {
+      "id": "M2_fear_regular_08",
+      "source": "jvnv_v1/M2/fear/regular/M2_fear_regular_08.wav",
+      "audio_sha256": "7c601bcc0124b6fbd50aa8739f2cfea528d25ac7a26263a55c5d5467e0fc6236",
+      "label_sha256": "4ef3de13291024f77fb19d190646574a3a7d55e867876329ff6a53dc15ef54db",
+      "reference": "きゃあ、ここは夜遊びする場所じゃない。周りが物騒な感じがして、怖い。",
+      "text": "…きゃっ!ここは夜遊びする場所じゃない!周りが物騒な感じがして怖い!",
+      "nv_intervals_seconds": [
+        [
+          0.46238,
+          1.718656
+        ]
+      ],
+      "full_metrics": {
+        "cer": 0.17647058823529413,
+        "wer": null,
+        "inserted_characters": null,
+        "event_recall": 1.0,
+        "extra_events": 2,
+        "max_matched_boundary_error_ms": 462
+      },
+      "nv_candidate_proposals_ms": [
+        [
+          0,
+          1900
+        ],
+        [
+          1900,
+          4360
+        ],
+        [
+          4360,
+          6820
+        ]
+      ],
+      "excluded_candidates": 0,
+      "nv_crops": [
+        {
+          "start": 0.46238,
+          "end": 1.718656,
+          "designated_nv_text": "きゃあ",
+          "text": "…きゃっ!",
+          "diagnostic_prompt_cer": 1.0
+        }
+      ]
+    },
+    {
+      "id": "M2_surprise_regular_04",
+      "source": "jvnv_v1/M2/surprise/regular/M2_surprise_regular_04.wav",
+      "audio_sha256": "4e4f30b4e965cfdb657d085b9e95030c68ab8829eaf35f2d0c13c41845b80f4f",
+      "label_sha256": "44327aa7295bc752a13d0ea8a2a011908ee52eda57b89c5105ba55c2c71d03c3",
+      "reference": "あっ、彼のプレゼンテーションが評価されて、昇進したんですか？すごい！",
+      "text": "…あ!彼のプレゼンテーションが評価されて昇進したんですか?すごい!",
+      "nv_intervals_seconds": [
+        [
+          0.47011,
+          1.049913
+        ]
+      ],
+      "full_metrics": {
+        "cer": 0.17647058823529413,
+        "wer": null,
+        "inserted_characters": null,
+        "event_recall": 1.0,
+        "extra_events": 2,
+        "max_matched_boundary_error_ms": 550
+      },
+      "nv_candidate_proposals_ms": [
+        [
+          0,
+          1600
+        ],
+        [
+          1600,
+          4940
+        ],
+        [
+          4940,
+          6460
+        ]
+      ],
+      "excluded_candidates": 0,
+      "nv_crops": [
+        {
+          "start": 0.47011,
+          "end": 1.049913,
+          "designated_nv_text": "あっ",
+          "text": "っ!",
+          "diagnostic_prompt_cer": 1.0
+        }
+      ]
+    }
+  ]
+}

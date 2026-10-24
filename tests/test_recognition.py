@@ -20,6 +20,15 @@ def test_bad_and_empty_spans_do_not_become_fake_cues():
     assert cues == []
 
 
+@pytest.mark.parametrize("text", ["…", "？！", "♪"])
+def test_punctuation_only_result_marks_missing_phonetic_text_without_rewriting(text):
+    from local_subtitle.recognition.pipeline import map_results
+    cue = map_results(Clip("vocal", 0, 2000, "ja", 1), [{"start": .1, "end": 1.5, "text": text}])[0]
+    assert cue.text == text
+    assert not cue.excluded
+    assert any("未识别出文字" in reason for reason in cue.review_reasons)
+
+
 def test_missing_model_explains_local_resource_requirement(tmp_path):
     from local_subtitle.recognition.resources import inspect_model
     with pytest.raises(ValueError, match="模型"):

@@ -18,7 +18,7 @@ try {
     New-Item -ItemType Directory -Force $taskLicenses | Out-Null
     Copy-Item -LiteralPath (Join-Path $taskVendor.FullName 'LICENSE.txt') -Destination (Join-Path $taskLicenses 'FFmpeg-LICENSE.txt')
     Copy-Item -LiteralPath 'README.md','THIRD_PARTY_NOTICES.md','LICENSE','requirements-lock.txt' -Destination $taskTarget
-    foreach ($taskDocument in @('使用说明.md','验证记录-2026-10-21.md','声音专项验证-2026-10-21.md')) {
+    foreach ($taskDocument in @('使用说明.md','验证记录-2026-10-21.md','声音专项验证-2026-10-21.md','发声时标验证-2026-10-24.md')) {
         Copy-Item -LiteralPath (Join-Path $taskRoot "docs/$taskDocument") -Destination $taskTarget
     }
     & $taskPython tools/collect_licenses.py $taskLicenses

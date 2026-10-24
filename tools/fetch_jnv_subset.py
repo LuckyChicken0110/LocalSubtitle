@@ -1,4 +1,4 @@
-"""Read the official JNV ZIP by HTTP ranges; retain only explicit local assets.
+"""Read official JNV/JVNV ZIPs by HTTP ranges; retain explicit local assets.
 
 JNV: Detai Xin, Shinnosuke Takamichi, Hiroshi Saruwatari; CC BY-SA 4.0.
 The ZIP central directory and each selected entry's CRC are verified by zipfile.
@@ -10,12 +10,14 @@ from pathlib import Path
 import zipfile
 import httpx
 
-URL = "https://ss-takashi.sakura.ne.jp/corpus/jnv/jnv_corpus_ver3.zip"
 parser = argparse.ArgumentParser()
+parser.add_argument("--corpus", choices=["jnv", "jvnv"], default="jnv")
 parser.add_argument("--proxy", default="http://127.0.0.1:7897")
 parser.add_argument("--entries", nargs="*", default=[])
 args = parser.parse_args()
-target = Path(__file__).resolve().parents[1] / "evaluation/audio/jnv"
+URL = {"jnv": "https://ss-takashi.sakura.ne.jp/corpus/jnv/jnv_corpus_ver3.zip",
+       "jvnv": "https://ss-takashi.sakura.ne.jp/corpus/jvnv/jvnv_ver1.zip"}[args.corpus]
+target = Path(__file__).resolve().parents[1] / "evaluation/audio" / args.corpus
 target.mkdir(parents=True, exist_ok=True)
 
 class RemoteZip(io.RawIOBase):
@@ -52,7 +54,11 @@ with httpx.Client(proxy=args.proxy or None, trust_env=False, follow_redirects=Tr
         names = archive.namelist()
         (target / "index.json").write_text(json.dumps(names, ensure_ascii=False, indent=2), encoding="utf-8")
         metadata = [name for name in names if name.lower().endswith((".txt", ".csv", ".json", ".md")) and not name.startswith("__MACOSX/")]
-        print(json.dumps({"metadata": metadata, "first_entries": names[:20]}, ensure_ascii=True), flush=True)
+        if args.corpus == "jvnv":
+            # There are over a thousand per-utterance labels. Fetch only the
+            # global metadata here; request selected labels explicitly.
+            metadata = [name for name in metadata if "/nv_label/" not in name]
+        print(json.dumps({"metadata_count": len(metadata), "metadata_preview": metadata[:10], "first_entries": names[:5]}, ensure_ascii=True), flush=True)
         for name in metadata + args.entries:
             relative = Path(name)
             if relative.is_absolute() or ".." in relative.parts:
@@ -62,5 +68,8 @@ with httpx.Client(proxy=args.proxy or None, trust_env=False, follow_redirects=Tr
             destination.write_bytes(archive.read(name))
             print("saved", name, flush=True)
     (target / "source.json").write_text(json.dumps({"url": URL, "bytes": size, "etag": head.headers.get("etag"),
-        "license": "CC BY-SA 4.0", "authors": "Detai Xin, Shinnosuke Takamichi, Hiroshi Saruwatari",
-        "homepage": "https://sites.google.com/site/shinnosuketakamichi/research-topics/jnv_corpus"}, indent=2), encoding="utf-8")
+        "license": "CC BY-SA 4.0", "authors": (
+            "Detai Xin, Junfeng Jiang, Shinnosuke Takamichi, Yuki Saito, Akiko Aizawa, Hiroshi Saruwatari"
+            if args.corpus == "jvnv" else "Detai Xin, Shinnosuke Takamichi, Hiroshi Saruwatari"),
+        "homepage": f"https://sites.google.com/site/shinnosuketakamichi/research-topics/{args.corpus}_corpus",
+        "corpus": args.corpus}, indent=2), encoding="utf-8")

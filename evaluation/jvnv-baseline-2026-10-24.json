@@ -1,0 +1,285 @@
+{
+  "engine": "anime",
+  "device": "cuda",
+  "license": "CC BY-SA 4.0; JVNV authors",
+  "homepage": "https://sites.google.com/site/shinnosuketakamichi/research-topics/jvnv_corpus",
+  "selection": "First regular utterance per F1/M2 and happy/sad/fear; selected before inference",
+  "reference_kind": "official recording script and NV interval labels; not independently reannotated phonetic repetitions",
+  "scope": "6 acted dialogue recordings; NV crop text and full dialogue scored separately; classifier-derived NV cue proposals are coarse",
+  "quality_accepted": false,
+  "authors": "Detai Xin, Junfeng Jiang, Shinnosuke Takamichi, Yuki Saito, Akiko Aizawa, Hiroshi Saruwatari",
+  "cases": [
+    {
+      "id": "F1_happy_regular_01",
+      "source": "jvnv_v1/F1/happy/regular/F1_happy_regular_01.wav",
+      "audio_sha256": "43c4f51dbc8bc7d4d996840aac35c51fcb4fbda61c8c678066bb126a0c6efb90",
+      "label_sha256": "5a1bca3a1516b9cbc20aa91aeabe56a14a8208a9eb44b1850a9b1c978cc6a1ec",
+      "reference": "今日の山登りは最高だった！山頂で見た景色は言葉に表せないほど美しかった！あはは、絶頂の喜びが胸に溢れるよ！",
+      "text": "今日の山登りは最高だった。山頂で見た景色は言葉に表せないほど美しかった。あははは、絶頂の喜びが胸に溢れるよ",
+      "nv_intervals_seconds": [
+        [
+          7.025732,
+          8.163785
+        ]
+      ],
+      "full_metrics": {
+        "cer": 0.07547169811320754,
+        "wer": null,
+        "inserted_characters": null,
+        "event_recall": 0.0,
+        "extra_events": 3,
+        "max_matched_boundary_error_ms": null
+      },
+      "nv_candidate_proposals_ms": [
+        [
+          0,
+          5800
+        ],
+        [
+          5800,
+          7060
+        ],
+        [
+          7060,
+          11000
+        ]
+      ],
+      "excluded_candidates": 0,
+      "nv_crops": [
+        {
+          "start": 7.025732,
+          "end": 8.163785,
+          "designated_nv_text": "あはは",
+          "text": "あはははっ",
+          "diagnostic_prompt_cer": 0.6666666666666666
+        }
+      ]
+    },
+    {
+      "id": "F1_sad_regular_01",
+      "source": "jvnv_v1/F1/sad/regular/F1_sad_regular_01.wav",
+      "audio_sha256": "312cb81af3b9db797d71ba895748c4c71986152fc66e11983f9a86da2c26f697",
+      "label_sha256": "b405c2c1dc15953afd5fefadcbe0215a1546d5e80fbba9892d5788de24d6683a",
+      "reference": "あーあ、昨日の事故で大切な車が全損になっちゃった。もうどうしようもないよ。",
+      "text": "…あーあ。昨日の事故で大切な車が伝送になっちゃった。もうどうしようもないよ",
+      "nv_intervals_seconds": [
+        [
+          0.533284,
+          2.508412
+        ]
+      ],
+      "full_metrics": {
+        "cer": 0.13513513513513514,
+        "wer": null,
+        "inserted_characters": null,
+        "event_recall": 1.0,
+        "extra_events": 2,
+        "max_matched_boundary_error_ms": 533
+      },
+      "nv_candidate_proposals_ms": [
+        [
+          0,
+          2840
+        ],
+        [
+          2840,
+          7300
+        ],
+        [
+          7300,
+          9080
+        ]
+      ],
+      "excluded_candidates": 0,
+      "nv_crops": [
+        {
+          "start": 0.533284,
+          "end": 2.508412,
+          "designated_nv_text": "あーあ",
+          "text": "あーあ…",
+          "diagnostic_prompt_cer": 0.3333333333333333
+        }
+      ]
+    },
+    {
+      "id": "F1_fear_regular_01",
+      "source": "jvnv_v1/F1/fear/regular/F1_fear_regular_01.wav",
+      "audio_sha256": "6fd1c7350ca88d9d0f908577c66edf2506c981a1f1c8f0af1b5d6320ce71013e",
+      "label_sha256": "8b6c722e9dd4dcb1364a499f9e54c3e729220cd0b32b22f18ed08a97fd6c9cb8",
+      "reference": "うわ、不景気の影響で失業してしまうかもしれない。どうしよう、心配で眠れない。",
+      "text": "うわ…不景気の影響で失業してしまうかもしれない…どうしよう、心配で眠れない…",
+      "nv_intervals_seconds": [
+        [
+          0.626202,
+          1.398517
+        ]
+      ],
+      "full_metrics": {
+        "cer": 0.07894736842105263,
+        "wer": null,
+        "inserted_characters": null,
+        "event_recall": 0.0,
+        "extra_events": 2,
+        "max_matched_boundary_error_ms": null
+      },
+      "nv_candidate_proposals_ms": [
+        [
+          0,
+          5820
+        ],
+        [
+          5820,
+          10000
+        ]
+      ],
+      "excluded_candidates": 0,
+      "nv_crops": [
+        {
+          "start": 0.626202,
+          "end": 1.398517,
+          "designated_nv_text": "うわ",
+          "text": "うわっ!",
+          "diagnostic_prompt_cer": 1.0
+        }
+      ]
+    },
+    {
+      "id": "M2_happy_regular_01",
+      "source": "jvnv_v1/M2/happy/regular/M2_happy_regular_01.wav",
+      "audio_sha256": "a555c8e31a205b1a798c1e699f5bdf0e560e7c6f7b78ae0a7e3bf3a4ccaf4a59",
+      "label_sha256": "6251fbabea5235d7ce3dff90155b9e800022b9a9a3b9063ec87efbdb545f512f",
+      "reference": "今日の山登りは最高だった！山頂で見た景色は言葉に表せないほど美しかった！あはは、絶頂の喜びが胸に溢れるよ！",
+      "text": "今日の山登りは最高だった!山頂で見た景色は、言葉に表せないほど美しかった!あははは、絶頂の喜びが胸に溢れるよ!",
+      "nv_intervals_seconds": [
+        [
+          8.160201,
+          9.795326
+        ]
+      ],
+      "full_metrics": {
+        "cer": 0.09433962264150944,
+        "wer": null,
+        "inserted_characters": null,
+        "event_recall": 1.0,
+        "extra_events": 3,
+        "max_matched_boundary_error_ms": 2205
+      },
+      "nv_candidate_proposals_ms": [
+        [
+          0,
+          3180
+        ],
+        [
+          3180,
+          8140
+        ],
+        [
+          8140,
+          12000
+        ],
+        [
+          12080,
+          12440
+        ]
+      ],
+      "excluded_candidates": 0,
+      "nv_crops": [
+        {
+          "start": 8.160201,
+          "end": 9.795326,
+          "designated_nv_text": "あはは",
+          "text": "あはははっ!",
+          "diagnostic_prompt_cer": 1.0
+        }
+      ]
+    },
+    {
+      "id": "M2_sad_regular_01",
+      "source": "jvnv_v1/M2/sad/regular/M2_sad_regular_01.wav",
+      "audio_sha256": "a8edab95304d9cc0273501a666eba0acf19914ed863eb8060292a2e77ab49a58",
+      "label_sha256": "236bf118ace1f618b6cfd4875421fbe3f8960aa7dc148e510fc9ce4c90ad7469",
+      "reference": "あーあ、昨日の事故で大切な車が全損になっちゃった。もうどうしようもないよ。",
+      "text": "…あーあ、昨日の事故で大切な車が全損になっちゃった。もう、どうしようもないよ…",
+      "nv_intervals_seconds": [
+        [
+          0.509651,
+          1.868719
+        ]
+      ],
+      "full_metrics": {
+        "cer": 0.08108108108108109,
+        "wer": null,
+        "inserted_characters": null,
+        "event_recall": 0.0,
+        "extra_events": 3,
+        "max_matched_boundary_error_ms": null
+      },
+      "nv_candidate_proposals_ms": [
+        [
+          0,
+          5700
+        ],
+        [
+          5700,
+          6120
+        ],
+        [
+          6120,
+          8920
+        ]
+      ],
+      "excluded_candidates": 0,
+      "nv_crops": [
+        {
+          "start": 0.509651,
+          "end": 1.868719,
+          "designated_nv_text": "あーあ",
+          "text": "あーあ…",
+          "diagnostic_prompt_cer": 0.3333333333333333
+        }
+      ]
+    },
+    {
+      "id": "M2_fear_regular_01",
+      "source": "jvnv_v1/M2/fear/regular/M2_fear_regular_01.wav",
+      "audio_sha256": "403c1d2f548973357adc2fdee905369218e806d5f20e8163281af09322d305a8",
+      "label_sha256": "56a91d39dd87a2ba810ffc16d2ee5cd13b660d64c6098a936160f7d331589ad7",
+      "reference": "うわ、不景気の影響で失業してしまうかもしれない。どうしよう、心配で眠れない。",
+      "text": "うわ…不景気の影響で失業してしまうかもしれない。どうしよう、心配で眠れない…",
+      "nv_intervals_seconds": [
+        [
+          0.448343,
+          2.058301
+        ]
+      ],
+      "full_metrics": {
+        "cer": 0.05263157894736842,
+        "wer": null,
+        "inserted_characters": null,
+        "event_recall": 1.0,
+        "extra_events": 1,
+        "max_matched_boundary_error_ms": 3182
+      },
+      "nv_candidate_proposals_ms": [
+        [
+          0,
+          5240
+        ],
+        [
+          5240,
+          8480
+        ]
+      ],
+      "excluded_candidates": 0,
+      "nv_crops": [
+        {
+          "start": 0.448343,
+          "end": 2.058301,
+          "designated_nv_text": "うわ",
+          "text": "うっわ…",
+          "diagnostic_prompt_cer": 1.0
+        }
+      ]
+    }
+  ]
+}

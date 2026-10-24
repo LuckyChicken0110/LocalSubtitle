@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import unicodedata
 from uuid import uuid4
 from ..domain import Clip, Cue, MediaInfo, Settings
 from ..media import extract_audio, run_media
@@ -23,6 +24,8 @@ def map_results(clip: Clip, results: list[dict], event_mode="original") -> list[
         if end <= start or (not text and not result.get("vocalization_review")):
             continue
         reasons = ["自动生成，尚未人工审核"]
+        if text and not any(unicodedata.category(c)[0] in {"L", "N"} for c in text):
+            reasons.append("仅有标点或符号，未识别出文字；请回听补录发声音节，原输出未改写")
         if result.get("vocalization_review"):
             reasons.append("可能遗漏人物发声，请回听补录原文；未生成替代标签")
         if result.get("alignment_review"):

@@ -15,7 +15,7 @@ report = json.loads(report_path.read_text(encoding="utf-8"))
 if report.get("status") != "passed":
     raise RuntimeError("Latest portable verification has not passed")
 commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
-for name in ("使用说明.md", "验证记录-2026-10-21.md", "声音专项验证-2026-10-21.md"):
+for name in ("使用说明.md", "验证记录-2026-10-21.md", "声音专项验证-2026-10-21.md", "发声时标验证-2026-10-24.md"):
     shutil.copyfile(root / "docs" / name, package / name)
 shutil.copyfile(report_path, package / "验证结果.json")
 shutil.copyfile(root / "THIRD_PARTY_NOTICES.md", package / "THIRD_PARTY_NOTICES.md")
