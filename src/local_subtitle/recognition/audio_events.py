@@ -48,6 +48,7 @@ def classify_policy(scores: dict[str, float]) -> dict:
     speech = max((value for label, value in scores.items() if label in {"Speech", "Conversation", "Narration, monologue", "Speech synthesizer", "Child speech, kid speaking"}), default=0)
     vocal = max((scores.get(label, 0) for label in VOCAL_LABELS), default=0)
     singing = max(scores.get("Singing", 0), scores.get("Choir", 0), scores.get("Rapping", 0))
+    music = scores.get("Music", 0)
     non_target = max(scores.get(label, 0) for label in {"Music", "Explosion", "Footsteps", "Walk, footsteps", "Gunshot, gunfire", "Engine", "Fire", "Crackle", "Sound effect"})
     if vocal >= 0.1:
         action, reason = "keep", "可能有人物发声，优先保留"
@@ -59,7 +60,7 @@ def classify_policy(scores: dict[str, float]) -> dict:
         action, reason = "exclude_candidate", "疑似仅背景歌声、音乐或环境音，待复核"
     else:
         action, reason = "review", "声音类型不确定，保留待回听"
-    return {"action": action, "reason": reason, "speech": speech, "vocalization": vocal, "singing": singing, "non_target": non_target}
+    return {"action": action, "reason": reason, "speech": speech, "vocalization": vocal, "singing": singing, "music": music, "non_target": non_target}
 
 
 class EventClassifier:
@@ -90,7 +91,10 @@ def combine_event_evidence(analysis: dict, result: dict) -> dict:
     environment = {"Explosion", "Footsteps", "Walk, footsteps", "Gunshot, gunfire", "Engine", "Fire", "Crackle"}
     speech, vocal = analysis.get("speech", 1), analysis.get("vocalization", 1)
     noise = analysis.get("non_target", 0)
+    music_overlap = max(analysis.get("music", 0), analysis.get("singing", 0),
+        max((score for label, score in labels if label in {"Music", "Singing", "Choir", "Rapping"}), default=0))
     if (analysis.get("action") == "review" and labels and labels[0][0] in environment
+            and music_overlap < .05
             and speech < .05 and vocal < .02 and noise >= .05 and noise >= 3 * max(speech, vocal)
             and result.get("no_speech_prob", 0) >= .6 and result.get("avg_logprob", 0) <= -.5):
         return {**analysis, "action": "exclude_candidate", "joint_environment_candidate": True,

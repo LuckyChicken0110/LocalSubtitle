@@ -51,8 +51,12 @@ def transcribe_with_aligner(engine, aligner, audio, language):
         features = aligner.feature_extractor(window)
         aligned = aligner.find_alignment(tokenizer, [tokenizer.encode(text)], aligner.encode(features), len(window) // 160)[0]
         valid = repair_word_spans(aligned, len(window) / 16000)
-        valid = [w for w in valid if start <= left + (w["start"] + w["end"]) * 8000 < start + stride]
-        parts = split_words(valid, language)
+        owned = [w for w in valid if start <= left + (w["start"] + w["end"]) * 8000 < start + stride]
+        if valid and not owned:
+            # Alignment succeeded, but all words belong to a neighbour's
+            # interval. Falling back to the whole text would duplicate it.
+            continue
+        parts = split_words(owned, language)
         if not parts:
             # Keep hard-to-align vocalization text for manual timing review.
             parts = [{"start": (start - left) / 16000, "end": (min(start + stride, len(audio)) - left) / 16000, "text": text}]

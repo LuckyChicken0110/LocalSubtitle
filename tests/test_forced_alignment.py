@@ -42,3 +42,31 @@ def test_context_alignment_does_not_overlap_adjacent_owned_windows(monkeypatch):
     assert [r["text"] for r in result] == ["んぐっ", "んぐっ"]
     assert result[1]["start"] >= 12
     assert result[0]["end"] <= result[1]["start"]
+
+
+def test_right_context_owned_by_next_window_does_not_trigger_text_fallback(monkeypatch):
+    from types import SimpleNamespace
+    import numpy as np
+    from local_subtitle.recognition import forced_alignment as module
+    monkeypatch.setattr(module, "Tokenizer", lambda *args, **kwargs: SimpleNamespace(encode=lambda text: [1]))
+
+    class Engine:
+        def transcribe(self, audio, **kwargs):
+            return iter([SimpleNamespace(text="あっ", avg_logprob=0, no_speech_prob=0)]), None
+
+    class Aligner:
+        hf_tokenizer = None
+        model = SimpleNamespace(is_multilingual=True)
+        calls = 0
+        feature_extractor = staticmethod(lambda audio: audio)
+        encode = staticmethod(lambda audio: audio)
+
+        def find_alignment(self, *args):
+            self.calls += 1
+            start = 12.2 if self.calls == 1 else 1.2
+            return [[{"word": "あっ", "start": start, "end": start + .2}]]
+
+    results = module.transcribe_with_aligner(Engine(), Aligner(), np.ones(13 * 16000), "ja")
+    assert len(results) == 1
+    assert results[0]["text"] == "あっ"
+    assert 12.19 <= results[0]["start"] <= 12.21

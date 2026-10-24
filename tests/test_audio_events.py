@@ -84,3 +84,18 @@ def test_joint_evidence_does_not_reject_uncertain_voice_or_music(speech, vocal, 
     result = combine_event_evidence(original, {"no_speech_prob": no_speech, "avg_logprob": -.9})
     assert result["action"] == "review"
     assert original["action"] == "review"
+
+
+@pytest.mark.parametrize("overlap", ["Music", "Singing"])
+def test_joint_environment_evidence_keeps_strong_music_overlap_for_review(overlap):
+    from local_subtitle.recognition.audio_events import classify_policy, combine_event_evidence
+    from local_subtitle.recognition.pipeline import map_results
+    from local_subtitle.domain import Clip
+    analysis = classify_policy({"Crackle": .64, overlap: .63, "Speech": .01, "Breathing": .001})
+    analysis["top_labels"] = [("Crackle", .64), (overlap, .63)]
+    result = {"start": 0, "end": 2, "text": "はぁー", "no_speech_prob": .9, "avg_logprob": -.9}
+    result["audio_event"] = combine_event_evidence(analysis, result)
+    assert result["audio_event"]["action"] == "review"
+    cue = map_results(Clip("vocal", 0, 3000, "ja", 0), [result], "conservative")[0]
+    assert not cue.excluded
+    assert cue.text == "はぁー"
