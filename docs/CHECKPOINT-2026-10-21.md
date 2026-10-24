@@ -2,6 +2,8 @@
 
 ## 2026-10-24 已恢复（以下10月21日停止点为历史记录）
 
+最新构建：纯标点漏识别提示增量已在源码7275072重建；构建前83测试通过18.57s，新EXE中文路径/仅系统PATH五项验证再次通过，SHA256 `9ffa6397fbef9e6749918c8382c0169d591db507a186d6019d0e0526b3d1bff4`。归档仍用archive_release.py刷新，确切来源看build-info与SHA256SUMS。两条JVNV“…”片段已另用small CUDA实际输出“はぁ”，摘要evaluation/jvnv-alternatives-2026-10-24.json；尚未接产品自动替换。下一步针对纯标点的同语言疑难重试及污染风险实测，保留原始模型文字与审查依据；无需重下语料或模型。
+
 最新增量：长视频30分钟尾部裁切/音画标记/双时间轴/项目保存/缓存清理通过，报告evaluation/long-media-2026-10-24.json。已取得JVNV v1作者独立台词+NV时间标签14条，GPU动漫路线完整/裁切28次完成：0自动排除，但2条喘息仅“…”；粗NV字幕候选IoU≥.3匹配9/14且27多余候选，不能视为精细定位通过。版本化JVNV两个JSON含参考/预测/时标/哈希与CCBYSA归属；详情 docs/发声时标验证-2026-10-24.md。新产品增量针对纯标点输出增加“未识别出文字”审核理由，原文不删不改；3新回归先红后绿，全套83 passed in18.96s。该增量尚需重建归档；当前ZIP仍eb7a1ec/80测试版。所有JVNV选定音频和标注已完成下载，不重下；下一步针对已知喘息漏失，而非继续普通朗读比较。
 
 最新包内验证已完成：两项审查修复在运行时代码提交50ea494；已重构便携包（含原有模型/可选CUDA，不含Qwen），80测试构建前通过20.32s。新EXE中文联接路径、仅系统PATH五项实测全通过，新增哭声日语CUDA/独立对齐/AST，实际15条0重叠0排除；另含CPU裁切/SRT、短日语、英语CUDA、火焰环境音。报告 `evaluation/results/portable-current/report.json`；EXE SHA256 `81e8388bfbfb83e5b801a9d2192582e861a19d6a8c73ebc1abb54dcead2955ee`。此前“包仍3ce7927/重构待做”的段落为历史记录。ZIP与源码归档使用tools/archive_release.py，是否已刷新以release/SHA256SUMS.json和build-info为准，不以旧ZIP文件存在推断完成。
