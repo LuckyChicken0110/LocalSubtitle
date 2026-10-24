@@ -2,6 +2,8 @@
 
 ## 2026-10-24 已恢复（以下10月21日停止点为历史记录）
 
+最新：官方Qwen独立对齐器0.6B固定版本与完整权重校验通过，已完成中文CUDA20次、CPU20次和日语CUDA20次（原音/加2秒静音）。中文最大平移差异160ms、累计5零时长字符；日语最大2080ms、累计7零时长条目，仍有首词吞静音。模型/下载均已完成，不重下。版本化汇总 `evaluation/qwen-alignment-summary-2026-10-24.json`，入口 `tools/evaluate_qwen_alignment.py`，详细限制见GPU记录。下一步中文独立听审/时间参考与SRT工程验证；日语不替换现有路线。本轮未改产品代码。
+
 后续补充：中文Qwen CPU10条完成，与CUDA10条文字逐条相同、raw CER14.04%、纯推理合计19.891秒。外部文字small CUDA对齐实验20次完成但发现首字固定从0起，加2秒静音仍从0起，最大偏移误差2秒；两条修复后词分组也变化。因此不直接接入产品，不能宣布字幕对齐通过。开发脚本 `tools/evaluate_external_alignment.py`、本地结果 `evaluation/results/fleurs/zh-external-alignment-cuda.json`；详情见10月24日GPU记录。下一步重点独立对齐器/有依据的语音边界处理及独立时间参考；不要重新跑已完成CPU文字比较。
 
 用户已明确继续，目标重新active。GPU Torch轮子续传完成并通过完整官方SHA256；仅独立 `resources/eval-qwen` 升级为2.9.1+cu128，真实RTX5080矩阵计算通过。Qwen CUDA四语言FLEURS各10条实际完成，raw CER中日英韩14.04%/10.66%/4.16%/5.89%；中文相比small24.14%有可见错词改善，仍有错词与重复。见 `docs/GPU评测-2026-10-24.md`、版本化汇总 `evaluation/fleurs-comparison-2026-10-24.json`、新环境锁文件。下载及推理会话已完成，不要按旧记录重下载或重建环境。
