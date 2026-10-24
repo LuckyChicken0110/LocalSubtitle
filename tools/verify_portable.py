@@ -36,6 +36,7 @@ try:
     report["cases"].append({"name": "cpu-media-srt", **cpu})
     for name, source, language, device, specialist in [
         ("japanese-ast", "test_.mp4", "ja", "cpu", True),
+        ("crying-specialist-cuda", "test__.mp4", "ja", "cuda", True),
         ("cuda", "test.mp4", "en", "cuda", False),
         ("environment-fire", "evaluation/audio/esc50/1-17150-A-12.wav", "ja", "cpu", False),
     ]:
@@ -52,6 +53,8 @@ try:
         assert all(c["end"] > c["start"] for c in cues)
         if specialist:
             assert cues and all(c.get("alignment_review") and c.get("audio_event") for c in cues)
+            ordered = sorted(cues, key=lambda c: (c["start"], c["end"]))
+            assert all(a["end"] <= b["start"] for a, b in zip(ordered, ordered[1:])), "Specialist cue windows overlap"
         elif name == "environment-fire":
             assert all(c.get("audio_event", {}).get("action") == "exclude_candidate" for c in cues)
         else:
