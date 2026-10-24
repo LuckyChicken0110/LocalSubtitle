@@ -1,5 +1,7 @@
 # LocalSubtitle 当前恢复点
 
+**最新恢复点已整理到 [CHECKPOINT-2026-10-24.md](CHECKPOINT-2026-10-24.md)，继续时先读该文件。以下保留历史，旧测试数与待构建状态不代表当前状态。**
+
 ## 2026-10-24 已恢复（以下10月21日停止点为历史记录）
 
 单句补识别复核已完成：独立8项通过无新增Important/Critical；随后自审复现approve_cues清审核理由会丢原文记录，补回归先红后绿并将历史存入audio_event保留键_text_retry_history，原文格tooltip显示，确认审核/保存重开不丢，v1项目结构不变。全套90 passed in19.10s；真实Qt+JVNV CPU/CUDA各2条…→はぁ，模拟采用/确认审核后项目/历史/SRT通过；证据evaluation/vocal-retry-devices-2026-10-24.json。工具verify_vocal_retry.py新增--device，CPU/GPU结果分目录不覆盖。待本轮重建/五项包内验证/归档完成后再视为发布包更新；此前83测试ZIP尚不含此操作。
