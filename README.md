@@ -59,10 +59,8 @@ LocalSubtitle/
 │   ├── assets/               # 应用图标 (icon.png / icon.ico)
 │   ├── recognition/          # Whisper 分段、强制对齐、AST 声音辅助、BandIt-v2 去 BGM
 │   └── ui/                   # PySide6 原生桌面界面（主窗口、播放器、字幕表、模型选择器）
-├── packaging/                # PyInstaller 打包配置与冻结版 SSL runtime hook
 ├── tools/                    # 构建、发版打包与端到端验证脚本
 ├── scripts/benchmarks/       # 历史评测与模型对比脚本
-├── tests/                    # 单元与 UI 回归测试（118 项）
 └── docs/                     # 使用说明与历史归档文档
 ```
 
