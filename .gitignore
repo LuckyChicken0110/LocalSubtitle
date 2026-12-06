@@ -7,13 +7,10 @@ __pycache__/
 build/
 dist/
 resources/
-evaluation/audio/
-evaluation/results/
+evaluation/
 *.log
 test*.mp4
 /icon.png
-evaluation/*probe.json
 release/
 tests/
 packaging/
-evaluation/release-verify-request.json
