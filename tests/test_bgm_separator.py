@@ -103,8 +103,9 @@ def test_ui_separator_model_toggle_and_persistence(qtbot, tmp_path, monkeypatch)
 
 @pytest.mark.skipif(
     not (Path(__file__).parents[1] / "resources/models/bgm-separator/mrx.int8.onnx").exists()
+    or not any((Path(__file__).parents[1] / "resources/models" / n / "model.bin").exists() for n in ("whisper-small", "whisper-large-v3-turbo", "whisper-large-v2", "whisper-large-v3"))
     or not (Path(__file__).parents[1] / "evaluation/audio/daisy-bell.ogg").exists(),
-    reason="local MRX separator or daisy-bell fixture absent",
+    reason="local MRX separator, whisper model, or daisy-bell fixture absent",
 )
 def test_real_mrx_separator_suppresses_pure_singing_and_keeps_vocalization(tmp_path):
     import wave
@@ -112,11 +113,17 @@ def test_real_mrx_separator_suppresses_pure_singing_and_keeps_vocalization(tmp_p
     from local_subtitle.domain import Clip
     from local_subtitle.recognition.pipeline import run_worker, map_results
     root = Path(__file__).parents[1]
+    whisper_model = next(
+        root / "resources/models" / n
+        for n in ("whisper-small", "whisper-large-v3-turbo", "whisper-large-v2", "whisper-large-v3")
+        if (root / "resources/models" / n / "model.bin").exists()
+    )
+    use_cuda = (root / "resources/cuda/nvidia/cublas/bin/cublas64_12.dll").exists() and whisper_model.name != "whisper-small"
     base_req = {
-        "model_path": str(root / "resources/models/whisper-small"),
+        "model_path": str(whisper_model),
         "event_model_path": str(root / "resources/models/audio-events"),
         "separator_model_path": str(root / "resources/models/bgm-separator"),
-        "device": "cpu",
+        "device": "cuda" if use_cuda else "cpu",
     }
     # Pure singing excerpt (20s-30s of daisy-bell; opening seconds contain narration).
     song = decode_audio(str(root / "evaluation/audio/daisy-bell.ogg"), sampling_rate=44100)[20 * 44100:30 * 44100]
