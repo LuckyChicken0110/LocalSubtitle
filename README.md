@@ -59,32 +59,18 @@ LocalSubtitle/
 │   ├── assets/               # 应用图标 (icon.png / icon.ico)
 │   ├── recognition/          # Whisper 分段、强制对齐、AST 声音辅助、BandIt-v2 去 BGM
 │   └── ui/                   # PySide6 原生桌面界面（主窗口、播放器、字幕表、模型选择器）
-├── tools/                    # 构建与发版脚本
 └── docs/                     # 使用说明
 ```
 
-## 开发与测试
+## 开发运行
 
 ```powershell
-# 启动开发版界面
-.\.venv\Scripts\python.exe -m local_subtitle.app
-
-# 运行全量测试
-.\.venv\Scripts\python.exe -m pytest -q
+# 安装依赖并启动源码版界面
+pip install -r requirements-lock.txt
+python -m local_subtitle.app
 ```
 
-## 打包
-
-```powershell
-# 1. 仅构建程序本体（含 FFmpeg 与 llama-server，不含 CUDA 与模型）
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1
-
-# 2. 构建本地全功能便携包（含精选常用模型与可选 CUDA 12.9 运行库）
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -IncludeModels -IncludeCuda
-
-# 3. 生成 GitHub Release 精简程序压缩包（自动排除 CUDA 与大型模型权重）
-.\.venv\Scripts\python.exe tools\make_release.py 1.0.0
-```
+> 开箱即用的 Windows x64 便携版请在 [Releases](https://github.com/LuckyChicken0110/LocalSubtitle/releases) 下载。
 
 ### 推荐模型放置路径（解压 Release 本体包后按需放置）
 
