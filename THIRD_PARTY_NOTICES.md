@@ -17,8 +17,14 @@ This is a local development build. Licenses below apply separately to their comp
 | Hugging Face tokenizers | Apache-2.0; https://github.com/huggingface/tokenizers |
 | huggingface-hub | Apache-2.0; https://github.com/huggingface/huggingface_hub |
 | HTTPX | BSD; https://github.com/encode/httpx |
-| Optional Japanese anime-whisper INT8 weights | Model card declares MIT; quantumcookie/anime-whisper-ct2-int8, derived from litagin/anime-whisper; model card retained with weights |
+| Optional Japanese anime-whisper weights | MIT; litagin/anime-whisper (5,300h Galgame/anime speech), CT2 conversions flyfront/anime-whisper-faster (FP16) and quantumcookie/anime-whisper-ct2-int8 (INT8) |
 | Optional AST AudioSet weights | Xenova/ast-finetuned-audioset-10-10-0.4593; converted from MIT-licensed MIT/ast-finetuned-audioset-10-10-0.4593; auxiliary event classification only |
+| Optional MRX 3-stem BGM separator | audiojs/mrx (`mrx.int8.onnx`), converted from MERL `merlresearch/cocktail-fork-separation` (MIT, Copyright 2023 Mitsubishi Electric Research Laboratories); LICENSE retained with weights |
+| Optional BandIt-v2 3-stem BGM separator | MeeSii/bandit-v2-onnx (`bandit-spectral.onnx`, `window.f32`), converted from Zenodo 12701995 `checkpoint-multi.ckpt` by Karn Watcharasupat, Chih-Wei Wu, Iroro Orife (CC BY-SA 4.0 weights / Apache-2.0 code); licenses retained with weights |
+| Optional Whisper large-v2 / large-v3 / large-v3-turbo weights | MIT; https://github.com/openai/whisper , Systran/faster-whisper-large-v2, Systran/faster-whisper-large-v3 and mobiuslabsgmbh/faster-whisper-large-v3-turbo |
+| Optional llama.cpp (`llama-server` CUDA 12.4 build) | MIT; https://github.com/ggml-org/llama.cpp ; LICENSE retained in `resources/llama/` |
+| Optional Sakura-7B-Qwen2.5-v1.0 GGUF (`sakura-7b-qwen2.5-v1.0-iq4xs.gguf`) | CC BY-NC-SA 4.0 (non-commercial use only); https://huggingface.co/SakuraLLM/Sakura-7B-Qwen2.5-v1.0-GGUF |
+| Optional Qwen2.5-7B-Instruct-abliterated GGUF (`Qwen2.5-7B-Instruct-abliterated.Q4_K_M.gguf`) | Apache-2.0 (base Qwen2.5-7B-Instruct); https://huggingface.co/mradermacher/Qwen2.5-7B-Instruct-abliterated-GGUF |
 | Optional NVIDIA cuBLAS / CUDA runtime | NVIDIA proprietary redistributable licenses, versions 12.9.2.10 / 12.9.79; vendor license and metadata retained in licenses/ when included; not covered by this project's MIT license |
 | PyInstaller bootloader | GPL with distribution exception; https://github.com/pyinstaller/pyinstaller |
 

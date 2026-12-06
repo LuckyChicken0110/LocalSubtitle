@@ -68,6 +68,23 @@ def run_media(args: list[str], cancel: threading.Event | None = None, timeout=No
                     process.wait()
 
 
+def _parse_fps(streams: list[dict]) -> float:
+    for s in streams:
+        if s.get("codec_type") != "video":
+            continue
+        for key in ("avg_frame_rate", "r_frame_rate"):
+            raw = str(s.get(key) or "")
+            if "/" in raw:
+                num, den = raw.split("/", 1)
+                try:
+                    n, d = float(num), float(den)
+                    if d > 0 and 0 < n / d <= 240:
+                        return n / d
+                except ValueError:
+                    pass
+    return 0.0
+
+
 def probe(path: Path) -> MediaInfo:
     path = Path(path).resolve(strict=True)
     try:
@@ -80,7 +97,8 @@ def probe(path: Path) -> MediaInfo:
         tracks = [AudioTrack(s["index"], s.get("tags", {}).get("language", "und"), s.get("tags", {}).get("title", ""),
                              s.get("channels", 0), round(float(s.get("start_time", 0)) * 1000))
                   for s in raw["streams"] if s["codec_type"] == "audio"]
-        return MediaInfo(path, duration, start, tracks, any(s["codec_type"] == "video" for s in raw["streams"]))
+        has_video = any(s["codec_type"] == "video" for s in raw["streams"])
+        return MediaInfo(path, duration, start, tracks, has_video, _parse_fps(raw["streams"]) if has_video else 0.0)
     except (ValueError, KeyError, TypeError) as exc:
         raise MediaError("无法解析媒体信息") from exc
 
@@ -94,11 +112,20 @@ def _check(media, clip, target, allow_silent=False):
             raise MediaError("所选音轨不存在，或视频没有音轨")
 
 
-def _audio_filter(media, clip, rate=16000):
-    # Recover source-relative PTS before inserting leading silence. Trimming
-    # before this stage would silently erase an audio track's initial delay.
+def _seek_ms(media: MediaInfo, clip: Clip) -> int:
+    """Fast coarse input seek for clips far from start, keeping a 10s GOP margin."""
+    max_track_delay = max((max(0, t.start_ms - media.start_ms) for t in media.audio_tracks), default=0)
+    if clip.start_ms < max(15000, max_track_delay + 15000):
+        return 0
+    return clip.start_ms - 10000
+
+
+def _audio_filter(media, clip, rate=16000, seek_ms=0):
+    # Recover source-relative PTS before trimming. When starting from 0,
+    # first_pts=0 preserves any initial audio track delay as leading silence.
+    resample = f"aresample={rate}:async=1" + (":first_pts=0" if seek_ms == 0 else "")
     return (f"asetpts=PTS-{media.start_ms / 1000:.6f}/TB,"
-            f"aresample={rate}:async=1:first_pts=0,"
+            f"{resample},"
             f"atrim=start={clip.start_ms / 1000:.6f}:end={clip.end_ms / 1000:.6f},"
             f"asetpts=PTS-STARTPTS,apad=whole_dur={(clip.end_ms - clip.start_ms) / 1000:.6f}")
 
@@ -115,23 +142,27 @@ def _produce(args, target, cancel):
         partial.unlink(missing_ok=True)
 
 
-def extract_audio(media: MediaInfo, clip: Clip, target: Path, cancel: threading.Event) -> Path:
+def extract_audio(media: MediaInfo, clip: Clip, target: Path, cancel: threading.Event, rate: int = 16000) -> Path:
     _check(media, clip, target)
-    return _produce(["-copyts", "-i", str(media.path), "-map", f"0:{clip.audio_stream_index}", "-vn", "-af", _audio_filter(media, clip),
-                     "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-t", f"{(clip.end_ms - clip.start_ms) / 1000:.6f}"], target, cancel)
+    seek = _seek_ms(media, clip)
+    input_args = (["-ss", f"{seek / 1000:.3f}"] if seek else []) + ["-copyts", "-i", str(media.path)]
+    return _produce([*input_args, "-map", f"0:{clip.audio_stream_index}", "-vn", "-af", _audio_filter(media, clip, rate=rate, seek_ms=seek),
+                     "-ac", "1", "-ar", str(rate), "-c:a", "pcm_s16le", "-t", f"{(clip.end_ms - clip.start_ms) / 1000:.6f}"], target, cancel)
 
 
 def export_clip(media: MediaInfo, clip: Clip, target: Path, cancel: threading.Event) -> Path:
     _check(media, clip, target, allow_silent=True)
     if not media.has_video:
         raise MediaError("该文件没有视频画面")
+    seek = _seek_ms(media, clip)
+    input_args = (["-ss", f"{seek / 1000:.3f}"] if seek else []) + ["-copyts", "-i", str(media.path)]
     vf = (f"[0:v:0]setpts=PTS-{media.start_ms / 1000:.6f}/TB,"
           f"trim=start={clip.start_ms / 1000:.6f}:end={clip.end_ms / 1000:.6f},setpts=PTS-STARTPTS,pad=ceil(iw/2)*2:ceil(ih/2)*2[v]")
     audio_maps = []
     if media.audio_tracks:
-        vf += f";[0:{clip.audio_stream_index}]{_audio_filter(media, clip, 48000)}[a]"
+        vf += f";[0:{clip.audio_stream_index}]{_audio_filter(media, clip, 48000, seek_ms=seek)}[a]"
         audio_maps = ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
-    return _produce(["-copyts", "-i", str(media.path), "-filter_complex", vf, "-map", "[v]", *audio_maps,
+    return _produce([*input_args, "-filter_complex", vf, "-map", "[v]", *audio_maps,
                      "-c:v", "libopenh264", "-b:v", "4000k", "-pix_fmt", "yuv420p",
                      "-t", f"{(clip.end_ms - clip.start_ms) / 1000:.6f}", "-movflags", "+faststart"], target, cancel)
 

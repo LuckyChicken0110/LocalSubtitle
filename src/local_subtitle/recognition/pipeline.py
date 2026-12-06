@@ -23,30 +23,30 @@ def map_results(clip: Clip, results: list[dict], event_mode="original") -> list[
         text = result["text"].strip()
         if end <= start or (not text and not result.get("vocalization_review")):
             continue
-        reasons = ["自动生成，尚未人工审核"]
+        reasons = []
         if text and not any(unicodedata.category(c)[0] in {"L", "N"} for c in text):
-            reasons.append("仅有标点或符号，未识别出文字；请回听补录发声音节，原输出未改写")
+            reasons.append("仅有标点或符号，未识别出文字，建议补识别或回听补录")
         if result.get("vocalization_review"):
-            reasons.append("可能遗漏人物发声，请回听补录原文；未生成替代标签")
-        if result.get("alignment_review"):
-            reasons.append("日语专用模型采用独立对齐，请重点回听发声和边界")
+            reasons.append("疑似遗漏人物发声，请回听补录")
         if re.search(r"(.{1,8})\1{7,}", text):
-            reasons.append("长重复输出，可能为真实发声或识别循环；未自动删字")
+            reasons.append("长重复输出，请确认是否为真实发声或识别循环")
         if len(text) / max((end - start) / 1000, 0.1) > 35:
-            reasons.append("文字密度异常，请检查是否为识别循环")
+            reasons.append("文字密度异常，请检查时间或识别循环")
         if result.get("avg_logprob", 0) < -0.8:
-            reasons.append("识别结果不稳定，请回听")
+            reasons.append("识别置信度较低，建议回听")
         if result.get("no_speech_prob", 0) > 0.5:
-            reasons.append("可能为发声、歌声或音效，请回听")
+            reasons.append("无语音概率较高，可能为发声、歌声或音效")
         if end - start < 200:
-            reasons.append("短促发声，请检查边界")
+            reasons.append("极短片段，请核对边界")
         analysis = result.get("audio_event", {})
         excluded = False
         if analysis:
-            reasons.append(analysis["reason"])
-            if event_mode == "conservative" and analysis["action"] == "exclude_candidate":
+            action = analysis.get("action")
+            if action != "keep" and analysis.get("reason"):
+                reasons.append(analysis["reason"])
+            if event_mode in ("conservative", "separate") and action == "exclude_candidate":
                 excluded = True
-                reasons.append("保守过滤已排除导出；可在字幕表勾选恢复")
+                reasons.append("已按保守过滤排除导出，可勾选恢复")
         cues.append(Cue(uuid4().hex, clip.id, start, end, text, reasons, excluded, analysis))
     return cues
 
@@ -90,7 +90,16 @@ def recognize_clip(media: MediaInfo, clip: Clip, settings: Settings, cache: Cach
         inspect_model(aligner)
     if settings.bgm_mode != "original":
         from .resources import inspect_event_model
-        inspect_event_model(Path(settings.event_model_path))
+        if settings.event_model_path:
+            inspect_event_model(Path(settings.event_model_path))
+        elif settings.bgm_mode != "separate":
+            inspect_event_model(Path(settings.event_model_path))
+    extract_rate = 16000
+    if settings.bgm_mode == "separate":
+        from .resources import inspect_separator_model
+        from .bgm_separator import separator_sample_rate
+        inspect_separator_model(Path(settings.separator_model_path))
+        extract_rate = separator_sample_rate(Path(settings.separator_model_path))
     source_record = selected_model / "source.json"
     alignment_model = str(aligner) if aligner else ""
     if source_record.exists():
@@ -104,8 +113,9 @@ def recognize_clip(media: MediaInfo, clip: Clip, settings: Settings, cache: Cach
     key = cache.key(media.path, clip, settings)
     audio = cache.path(key, ".wav")
     if not audio.exists():
-        extract_audio(media, clip, audio, cancel)
+        extract_audio(media, clip, audio, cancel, rate=extract_rate)
     results = run_worker({"audio": str(audio), "model_path": str(selected_model),
                           "device": settings.device, "language": clip.language, "alignment_model_path": alignment_model,
-                          "event_model_path": settings.event_model_path if settings.bgm_mode != "original" else ""}, cancel)
+                          "event_model_path": settings.event_model_path if settings.bgm_mode != "original" else "",
+                          "separator_model_path": settings.separator_model_path if settings.bgm_mode == "separate" else ""}, cancel)
     return map_results(clip, results, settings.bgm_mode)

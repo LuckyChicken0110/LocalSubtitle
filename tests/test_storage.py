@@ -54,3 +54,26 @@ def test_invalid_project_version_and_orphan_cue_rejected(tmp_path):
         load_project(target)
     with pytest.raises(ValueError):
         save_project(Project(duration_ms=100, cues=[Cue("x", "missing", 0, 50, "bad")]), target)
+
+
+def test_legacy_audio_event_retry_history_migrates_to_text_history(tmp_path):
+    from local_subtitle.storage import load_project
+    legacy_payload = {
+        "version": 1,
+        "source_path": "D:/sample.mp4",
+        "source_fingerprint": "abc",
+        "duration_ms": 5000,
+        "clips": [{"id": "c1", "start_ms": 0, "end_ms": 5000, "language": "ja", "audio_stream_index": 1}],
+        "cues": [{
+            "id": "q1", "clip_id": "c1", "start_ms": 500, "end_ms": 1500, "text": "はぁ",
+            "review_reasons": [], "excluded": False,
+            "audio_event": {"action": "keep", "_text_retry_history": [{"before": "…", "after": "はぁ"}]},
+        }],
+        "settings": {},
+    }
+    target = tmp_path / "legacy.lsub"
+    target.write_text(json.dumps(legacy_payload), encoding="utf-8")
+    loaded = load_project(target)
+    cue = loaded.cues[0]
+    assert cue.text_history == [{"before": "…", "after": "はぁ"}]
+    assert "_text_retry_history" not in cue.audio_event

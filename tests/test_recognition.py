@@ -87,3 +87,36 @@ def test_optional_japanese_model_does_not_replace_other_languages():
     assert resolve_models(settings, "ja") == (Path("anime"), Path("base"))
     for language in ("en", "zh", "ko"):
         assert resolve_models(settings, language) == (Path("base"), None)
+
+
+def test_normal_high_confidence_cue_has_no_review_noise():
+    from local_subtitle.recognition.pipeline import map_results
+    clip = Clip("a", 0, 5000, "zh", 1)
+    cues = map_results(clip, [{
+        "start": 0.5, "end": 2.5, "text": "今天天气真好。",
+        "avg_logprob": -0.2, "no_speech_prob": 0.05,
+        "audio_event": {"action": "keep", "reason": ""},
+    }])
+    assert len(cues) == 1
+    assert cues[0].review_reasons == []
+
+
+def test_segmentation_splits_ellipsis_and_long_pause_comma_without_orphan_punctuation():
+    from local_subtitle.recognition.segmenting import split_words
+    words = [
+        {"word": "…", "start": 0.0, "end": 0.42},
+        {"word": "は", "start": 0.42, "end": 0.98},
+        {"word": "ぁ", "start": 0.98, "end": 1.88},
+        {"word": "…", "start": 1.88, "end": 2.66},
+        {"word": "今日", "start": 2.66, "end": 3.20},
+        {"word": "も", "start": 3.20, "end": 3.50},
+        {"word": "、", "start": 3.50, "end": 3.95},
+        {"word": "遅刻", "start": 3.95, "end": 8.80},
+        {"word": "。", "start": 8.80, "end": 9.30},
+    ]
+    parts = split_words(words, "ja")
+    assert [p["text"] for p in parts] == ["…はぁ…", "今日も、", "遅刻。"]
+    # Leading/trailing silence absorbed into ellipsis is trimmed gently.
+    assert parts[0]["start"] >= 0.30 and parts[0]["end"] <= 2.10
+    # Final period does not become an orphan punctuation-only cue even past 6s.
+    assert parts[-1]["text"] == "遅刻。"

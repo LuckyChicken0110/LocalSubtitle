@@ -34,14 +34,17 @@ def validate_project(project: Project):
         clip = clips.get(cue.clip_id)
         if (not clip or type(cue.start_ms) is not int or type(cue.end_ms) is not int
                 or not clip.start_ms <= cue.start_ms < cue.end_ms <= clip.end_ms
-                or cue.id in ids or not isinstance(cue.text, str)
+                or cue.id in ids or not isinstance(cue.text, str) or not isinstance(cue.translation, str)
                 or type(cue.excluded) is not bool or not isinstance(cue.audio_event, dict)
-                or not isinstance(cue.review_reasons, list) or any(not isinstance(r, str) for r in cue.review_reasons)):
+                or not isinstance(cue.review_reasons, list) or any(not isinstance(r, str) for r in cue.review_reasons)
+                or not isinstance(cue.text_history, list)
+                or any(not isinstance(h, dict) or not isinstance(h.get("before"), str) or not isinstance(h.get("after"), str)
+                       for h in cue.text_history)):
             raise ValueError("字幕引用、时间或内容无效")
         ids.add(cue.id)
     if project.settings.device not in ("cpu", "cuda") or project.settings.engine != "whisper":
         raise ValueError("不支持的识别配置")
-    if project.settings.bgm_mode not in ("original", "review", "conservative"):
+    if project.settings.bgm_mode not in ("original", "review", "conservative", "separate"):
         raise ValueError("不支持的 BGM 处理模式")
 
 
@@ -58,7 +61,16 @@ def load_project(path: Path) -> Project:
         if raw.get("version") != 1:
             raise ValueError("不支持的项目版本")
         raw["clips"] = [Clip(**c) for c in raw.get("clips", [])]
-        raw["cues"] = [Cue(**c) for c in raw.get("cues", [])]
+        cues = []
+        for item in raw.get("cues", []):
+            cue = Cue(**item)
+            # Smoothly migrate legacy retry history stored inside audio_event.
+            legacy = cue.audio_event.pop("_text_retry_history", None) if isinstance(cue.audio_event, dict) else None
+            if not cue.text_history and isinstance(legacy, list):
+                cue.text_history = [e for e in legacy if isinstance(e, dict)
+                                    and isinstance(e.get("before"), str) and isinstance(e.get("after"), str)]
+            cues.append(cue)
+        raw["cues"] = cues
         raw["settings"] = Settings(**raw.get("settings", {}))
         result = Project(**raw)
         validate_project(result)

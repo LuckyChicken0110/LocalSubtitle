@@ -99,3 +99,26 @@ def test_joint_environment_evidence_keeps_strong_music_overlap_for_review(overla
     cue = map_results(Clip("vocal", 0, 3000, "ja", 0), [result], "conservative")[0]
     assert not cue.excluded
     assert cue.text == "はぁー"
+
+
+def test_singing_sublabels_and_vocalization_dominant_classification():
+    from local_subtitle.recognition.audio_events import classify_policy
+    female_singing = classify_policy({"Female singing": 0.78, "Speech": 0.02})
+    assert female_singing["action"] == "exclude_candidate"
+    assert female_singing["singing"] == 0.78
+    synth_overlap = classify_policy({"Synthetic singing": 0.5, "Speech": 0.6})
+    assert synth_overlap["action"] == "review"
+    pure_vocal = classify_policy({"Sigh": 0.75, "Speech": 0.04})
+    assert pure_vocal["vocalization_dominant"] is True
+    emotional_dialogue = classify_policy({"Sigh": 0.45, "Speech": 0.72})
+    assert emotional_dialogue["action"] == "keep"
+    assert emotional_dialogue["vocalization_dominant"] is False
+
+
+def test_cue_audio_window_avoids_crosstalk_between_adjacent_cues():
+    from local_subtitle.recognition.audio_events import cue_audio_window
+    results = [{"start": 0.0, "end": 5.0}, {"start": 5.0, "end": 10.0}]
+    left0, right0 = cue_audio_window(results, 0, 10.0)
+    left1, right1 = cue_audio_window(results, 1, 10.0)
+    assert (left0, right0) == (0.0, 5.0)
+    assert (left1, right1) == (5.0, 10.0)

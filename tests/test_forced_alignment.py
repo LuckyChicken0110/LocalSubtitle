@@ -70,3 +70,45 @@ def test_right_context_owned_by_next_window_does_not_trigger_text_fallback(monke
     assert len(results) == 1
     assert results[0]["text"] == "あっ"
     assert 12.19 <= results[0]["start"] <= 12.21
+
+
+def test_cross_window_orphan_punctuation_merges_into_previous_cue(monkeypatch):
+    from types import SimpleNamespace
+    import numpy as np
+    from local_subtitle.recognition import forced_alignment as module
+    monkeypatch.setattr(module, "Tokenizer", lambda *args, **kwargs: SimpleNamespace(encode=lambda text: [1]))
+
+    class Engine:
+        def transcribe(self, audio, **kwargs):
+            return iter([SimpleNamespace(text="すごい!", avg_logprob=-0.2, no_speech_prob=0.01)]), None
+
+    class Aligner:
+        hf_tokenizer = None
+        model = SimpleNamespace(is_multilingual=True)
+        calls = 0
+        feature_extractor = staticmethod(lambda audio: audio)
+        encode = staticmethod(lambda audio: audio)
+
+        def find_alignment(self, *args):
+            self.calls += 1
+            if self.calls == 1:
+                return [[{"word": "すごい", "start": 11.2, "end": 11.98}]]
+            return [[{"word": "!", "start": 1.05, "end": 1.40}]]
+
+    results = module.transcribe_with_aligner(Engine(), Aligner(), np.ones(14 * 16000), "ja")
+    assert len(results) == 1
+    assert results[0]["text"] == "すごい!"
+    assert results[0]["end"] <= 12.15
+
+
+def test_plan_chunks_prefers_acoustic_pause_over_hard_12s_cut():
+    import numpy as np
+    from local_subtitle.recognition.forced_alignment import plan_chunks
+    sr = 16000
+    audio = np.ones(22 * sr, dtype=np.float32) * 0.5
+    # Insert a 400ms acoustic pause at 10.4s-10.8s (within 12s +/- 2.5s window)
+    audio[int(10.4 * sr):int(10.8 * sr)] = 0.0
+    chunks = plan_chunks(audio, target_s=12.0, search_s=2.5, sr=sr)
+    assert len(chunks) == 2
+    cut_s = chunks[0][1] / sr
+    assert 10.35 <= cut_s <= 10.85

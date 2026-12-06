@@ -24,6 +24,8 @@ class Cue:
     review_reasons: list[str] = field(default_factory=list)
     excluded: bool = False
     audio_event: dict = field(default_factory=dict)
+    text_history: list[dict] = field(default_factory=list)
+    translation: str = ""
 
 
 @dataclass
@@ -42,6 +44,7 @@ class MediaInfo:
     start_ms: int = 0
     audio_tracks: list[AudioTrack] = field(default_factory=list)
     has_video: bool = True
+    fps: float = 0.0
 
 
 @dataclass
@@ -52,6 +55,12 @@ class Settings:
     bgm_mode: str = "original"
     event_model_path: str = ""
     japanese_model_path: str = ""
+    separator_model_path: str = ""
+    translator_ja_path: str = ""
+    translator_general_path: str = ""
+    translator_api_url: str = ""
+    translator_api_key: str = ""
+    translator_api_model: str = ""
 
 
 @dataclass

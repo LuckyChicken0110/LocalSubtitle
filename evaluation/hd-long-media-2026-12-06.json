@@ -1,0 +1,21 @@
+{
+  "status": "passed",
+  "scope": "30-minute 1920x1080 H.264/AAC synthetic MKV; real FFmpeg seek, export, mid-flight cancel, cache & memory",
+  "resolution": "1920x1080",
+  "source_mb": 177.05,
+  "source_duration_ms": 1800000,
+  "generate_seconds": 0.0,
+  "probe_seconds": 0.109,
+  "tail_extract_audio_seconds": 0.109,
+  "tail_export_1080p_seconds": 0.344,
+  "cancel_mid_export": {
+    "cancelled": true,
+    "elapsed_s": 0.61
+  },
+  "late_tone_hz": 879.69,
+  "late_blue_1080p_frame_verified": true,
+  "peak_process_rss_mb": 43.66,
+  "peak_python_heap_mb": 7.23,
+  "deleted_cache_bytes": 41038,
+  "source_unchanged": true
+}

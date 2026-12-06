@@ -5,20 +5,36 @@ import json
 import sys
 import unicodedata
 from uuid import uuid4
-from PySide6.QtCore import Qt, QStandardPaths, QTimer
-from PySide6.QtGui import QAction
-from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QSplitter,
-    QGroupBox, QPushButton, QLabel, QLineEdit, QComboBox, QTableWidget, QTableWidgetItem,
-    QFileDialog, QMessageBox, QProgressBar, QHeaderView, QAbstractItemView, QTabWidget)
+from PySide6.QtCore import QEvent, Qt, QStandardPaths, QTimer
+from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QSplitter,
+    QGroupBox, QPushButton, QLabel, QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox, QComboBox, QCheckBox,
+    QTableWidget, QTableWidgetItem, QFileDialog, QMessageBox, QProgressBar, QHeaderView, QAbstractItemView, QTabWidget)
 from ..domain import LANGUAGES, Clip, Cue, MediaInfo, Project, Settings, validate_clips
 from ..media import probe, export_clip, export_preview
 from ..storage import CacheManager, atomic_write, fingerprint, load_project, save_project
 from ..timeline import format_time, parse_time, render_srt
+from ..translation import translate_cues
 from ..recognition.pipeline import recognize_clip
-from ..recognition.resources import inspect_model, inspect_event_model, download_model, PROFILES
+from ..recognition.resources import inspect_model, inspect_event_model, inspect_separator_model, download_model, PROFILES
+from .model_selector import ModelHistoryCombo
 from .player import Player
 from .subtitles import SubtitleTable
 from .workers import Task
+
+
+_LANGUAGE_ORDER = ("ja", "en", "ko", "zh")
+_TRACK_LANG_MAP = {
+    "ja": "ja", "jpn": "ja", "jp": "ja",
+    "en": "en", "eng": "en",
+    "ko": "ko", "kor": "ko",
+    "zh": "zh", "zho": "zh", "chi": "zh", "cmn": "zh",
+}
+
+
+def _map_track_language(code: str) -> str | None:
+    key = (code or "").strip().lower().split("-")[0].split("_")[0]
+    return _TRACK_LANG_MAP.get(key)
 
 
 class MainWindow(QMainWindow):
@@ -26,6 +42,10 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("LocalSubtitle · 本地视频字幕")
         self.resize(1180, 900)
+        from ..app import resolve_app_icon_path
+        icon_path = resolve_app_icon_path()
+        if icon_path is not None:
+            self.setWindowIcon(QIcon(str(icon_path)))
         self.data_root = Path(data_root or QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))
         self.data_root.mkdir(parents=True, exist_ok=True)
         self.cache = CacheManager(self.data_root / "cache")
@@ -37,19 +57,34 @@ class MainWindow(QMainWindow):
         self._busy = False
         self._preview_attempted = False
         self._pending_preview_error = ""
+        self.fullscreen_mode = "normal"
+        self._pre_fullscreen_maximized = False
+        self._last_followed_cue_id: str | None = None
         self._make_ui()
         self._restore_preferences()
+        self._connect_preference_signals()
         self._set_busy(False)
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self)
 
     def _make_ui(self):
-        toolbar = self.addToolBar("文件")
-        toolbar.setMovable(False)
         self.actions = []
+        menubar = self.menuBar()
+        self.file_menu = menubar.addMenu("文件")
         for title, method in [("打开视频", self.open_media_dialog), ("打开项目", self.open_project_dialog),
-                              ("保存项目", self.save_project_dialog), ("导出原视频 SRT", self.export_srt_dialog)]:
+                              ("保存项目", self.save_project_dialog)]:
             action = QAction(title, self)
             action.triggered.connect(method)
-            toolbar.addAction(action)
+            self.file_menu.addAction(action)
+            self.actions.append(action)
+        self.export_menu = menubar.addMenu("导出")
+        for title, method in [("导出原视频 SRT", lambda: self.export_srt_dialog("original")),
+                              ("导出译文 SRT", lambda: self.export_srt_dialog("translation")),
+                              ("导出双语 SRT", lambda: self.export_srt_dialog("bilingual"))]:
+            action = QAction(title, self)
+            action.triggered.connect(method)
+            self.export_menu.addAction(action)
             self.actions.append(action)
         self.source_label = QLabel("导入视频，在本地生成字幕。裁切功能无需加载模型。")
         self.source_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -57,21 +92,25 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(outer)
         layout = QVBoxLayout(outer)
         layout.setContentsMargins(16, 12, 16, 12)
+        self.main_layout = layout
         layout.addWidget(self.source_label)
         split = QSplitter(Qt.Horizontal)
         self.player = Player()
         self.player.failed.connect(self._preview_failed)
+        self.player.position_changed.connect(self._update_overlay_subtitle)
+        self.player.fullscreen_requested.connect(self.set_fullscreen_mode)
         split.addWidget(self.player)
-        self.clip_box = QGroupBox("片段 · 每段手动指定一种语言")
+        self.clip_box = QGroupBox("片段 · 选择视频原声语言（非中文默认提取后自动翻译）")
         right = QVBoxLayout(self.clip_box)
         grid = QGridLayout()
         self.in_time = QLineEdit("00:00:00.000")
         self.out_time = QLineEdit("00:00:00.000")
         self.language = QComboBox()
-        for code, title in LANGUAGES.items():
-            self.language.addItem(title, code)
+        self.language.setToolTip("请选择视频里人物实际说的语言；非中文片段默认提取原文后再上下文翻译为中文")
+        for code in _LANGUAGE_ORDER:
+            self.language.addItem(LANGUAGES[code], code)
         self.audio_track = QComboBox()
-        for row, (label, widget) in enumerate([("开始", self.in_time), ("结束", self.out_time), ("语言", self.language), ("音轨", self.audio_track)]):
+        for row, (label, widget) in enumerate([("开始", self.in_time), ("结束", self.out_time), ("原声语言", self.language), ("音轨", self.audio_track)]):
             grid.addWidget(QLabel(label), row, 0)
             grid.addWidget(widget, row, 1)
         for row, (text, method) in enumerate([("当前位置设为开始", lambda: self.in_time.setText(format_time(self.player.player.position()))),
@@ -113,67 +152,142 @@ class MainWindow(QMainWindow):
         self.cue_table.cellDoubleClicked.connect(lambda row, col: self.preview_cue(row))
         sublayout.addWidget(self.cue_table)
         subbuttons = QHBoxLayout()
-        for title, method in [("回听选中句", self.preview_selected_cue), ("补识别选中句", self.retry_selected_cue), ("补一条字幕", self.add_cue),
+        for title, method in [("回听选中句", self.preview_selected_cue), ("补识别选中句", self.retry_selected_cue),
+                              ("上下文翻译全部", self.start_translation), ("补一条字幕", self.add_cue),
                               ("删除选中字幕", self.delete_cues), ("确认已审核", self.approve_cues)]:
             button = QPushButton(title)
             button.clicked.connect(lambda checked=False, f=method: self._guard(f))
             subbuttons.addWidget(button)
+        self.overlay_mode = QComboBox()
+        self.overlay_mode.addItem("画面预览：双语", "bilingual")
+        self.overlay_mode.addItem("画面预览：仅原文", "original")
+        self.overlay_mode.addItem("画面预览：仅译文", "translation")
+        self.overlay_mode.currentIndexChanged.connect(lambda: self._update_overlay_subtitle(self.player.player.position()))
+        subbuttons.addWidget(self.overlay_mode)
         sublayout.addLayout(subbuttons)
         tabs.addTab(subtitle_page, "字幕校对 · 时间均对应原视频")
-        settings_page = QWidget()
-        settings = QGridLayout(settings_page)
-        self.model_path = QLineEdit()
+        models_page = QWidget()
+        models = QGridLayout(models_page)
+        self.model_path = ModelHistoryCombo(is_file=False, placeholder="请选择或导入 CTranslate2 Whisper 模型目录")
         choose = QPushButton("导入本地模型目录")
         choose.clicked.connect(self.choose_model)
         self.device = QComboBox()
         self.device.addItem("CPU（默认，无需 CUDA）", "cpu")
         self.device.addItem("CUDA（需兼容 NVIDIA 环境）", "cuda")
-        self.event_model_path = QLineEdit()
-        choose_events = QPushButton("导入声音辅助模型")
-        choose_events.clicked.connect(self.choose_event_model)
-        self.japanese_model_path = QLineEdit()
-        self.japanese_model_path.setPlaceholderText("可留空；仅日语片段使用，时间轴由多语言模型独立对齐")
+
+        self.use_japanese_model = QCheckBox("日语发声模型")
+        self.use_japanese_model.setToolTip("仅日语片段使用，时间轴由多语言模型对齐；不勾选则直接使用多语言基线")
+        self.japanese_model_path = ModelHistoryCombo(is_file=False, placeholder="可选日语发声模型目录", checkbox=self.use_japanese_model)
         choose_japanese = QPushButton("导入日语发声模型")
         choose_japanese.clicked.connect(self.choose_japanese_model)
+
+        self.use_event_model = QCheckBox("声音辅助")
+        self.use_event_model.setToolTip("基于 AudioSet AST 检测呼吸/哭笑/纯歌声与环境音")
+        self.event_model_path = ModelHistoryCombo(is_file=False, placeholder="可选声音辅助模型目录", checkbox=self.use_event_model)
+        choose_events = QPushButton("导入声音辅助")
+        choose_events.clicked.connect(self.choose_event_model)
+
+        self.use_separator_model = QCheckBox("去 BGM")
+        self.use_separator_model.setToolTip("启用后可分离背景音乐并区分纯歌声/环境音")
+        self.separator_model_path = ModelHistoryCombo(is_file=False, placeholder="可选去 BGM 分离模型目录", checkbox=self.use_separator_model)
+        choose_separator = QPushButton("导入去 BGM")
+        choose_separator.clicked.connect(self.choose_separator_model)
+
         self.bgm_mode = QComboBox()
-        self.bgm_mode.addItem("关闭辅助分析（原音识别）", "original")
-        self.bgm_mode.addItem("辅助审核：保留全部文字", "review")
-        self.bgm_mode.addItem("保守排除非台词候选，可恢复（实验）", "conservative")
+        self.bgm_mode.addItem("关闭声音辅助（原音识别）", "original")
+        self.bgm_mode.addItem("声音辅助：标记待核对（保留全部文字）", "review")
+        self.bgm_mode.addItem("声音辅助：保守过滤环境音与纯歌声（可恢复）", "conservative")
+        self.bgm_mode.addItem("去 BGM 音乐分离 + 声音辅助（保留发声，可恢复）", "separate")
+
+        self.use_translator_ja = QCheckBox("日语翻译 GGUF")
+        self.use_translator_ja.setToolTip("日译中专用本地 GGUF 模型（如 Sakura-7B）")
+        self.translator_ja_path = ModelHistoryCombo(is_file=True, placeholder="可选 .gguf；日译中专用", checkbox=self.use_translator_ja)
+        choose_tr_ja = QPushButton("选择日语翻译")
+        choose_tr_ja.clicked.connect(self.choose_translator_ja)
+
+        self.use_translator_general = QCheckBox("通用翻译 GGUF")
+        self.use_translator_general.setToolTip("英/韩/通用本地 GGUF 模型（如 Qwen2.5-7B-abliterated）")
+        self.translator_general_path = ModelHistoryCombo(is_file=True, placeholder="可选 .gguf；英/韩/通用翻译", checkbox=self.use_translator_general)
+        choose_tr_gen = QPushButton("选择通用翻译")
+        choose_tr_gen.clicked.connect(self.choose_translator_general)
+
+        model_rows = [
+            (QLabel("多语言基线"), self.model_path, choose),
+            (QLabel("计算设备"), self.device, None),
+            (self.use_japanese_model, self.japanese_model_path, choose_japanese),
+            (self.use_event_model, self.event_model_path, choose_events),
+            (self.use_separator_model, self.separator_model_path, choose_separator),
+            (QLabel("BGM / 音效处理"), self.bgm_mode, None),
+            (self.use_translator_ja, self.translator_ja_path, choose_tr_ja),
+            (self.use_translator_general, self.translator_general_path, choose_tr_gen),
+        ]
+        for row, (left_w, mid_w, right_w) in enumerate(model_rows):
+            models.addWidget(left_w, row, 0)
+            models.addWidget(mid_w, row, 1)
+            if right_w is not None:
+                models.addWidget(right_w, row, 2)
+        models.setColumnStretch(1, 1)
+        models.setRowStretch(len(model_rows), 1)
+        tabs.addTab(models_page, "模型")
+
+        resources_page = QWidget()
+        resources = QGridLayout(resources_page)
+        self.translator_api_url = QLineEdit()
+        self.translator_api_url.setPlaceholderText("留空使用本地 GGUF；或填 OpenAI 兼容 API（如 http://127.0.0.1:11434/v1）")
+        self.translator_api_model = QLineEdit()
+        self.translator_api_model.setPlaceholderText("API 模型名（仅填 API 地址时需要）")
+        self.translator_api_key = QLineEdit()
+        self.translator_api_key.setPlaceholderText("API Key（本地可留空）")
+        self.translator_api_key.setEchoMode(QLineEdit.Password)
+        api_row = QHBoxLayout()
+        for field in (self.translator_api_url, self.translator_api_model, self.translator_api_key):
+            ph_width = field.fontMetrics().horizontalAdvance(field.placeholderText()) + 22
+            field.setMinimumWidth(ph_width)
+            api_row.addWidget(field, ph_width)
         self.download_source = QComboBox()
-        self.download_source.addItem("Hugging Face 官方", "https://huggingface.co")
+        self.download_source.addItem("ModelScope 魔搭（国内高速）", "https://modelscope.cn")
         self.download_source.addItem("hf-mirror 镜像", "https://hf-mirror.com")
+        self.download_source.addItem("Hugging Face 官方", "https://huggingface.co")
         self.download_profile = QComboBox()
         for key, spec in PROFILES.items():
             self.download_profile.addItem(spec["title"], key)
         self.proxy = QLineEdit()
-        self.proxy.setPlaceholderText("当前下载代理，可留空；例 http://127.0.0.1:7897")
+        self.proxy.setPlaceholderText("可选下载代理；例 http://127.0.0.1:7897")
         self.download_button = QPushButton("下载所选模型")
         self.download_button.clicked.connect(self.start_download)
         self.resource_label = QLabel("模型按需加载；下载后离线识别，不上传视频。")
         self.resource_label.setWordWrap(True)
         clear = QPushButton("查看 / 清理裁切与音频缓存")
         clear.clicked.connect(self.clear_cache)
-        for row, (title, widget) in enumerate([("多语言基线", self.model_path), ("计算设备", self.device),
-                                                ("日语发声模型", self.japanese_model_path), ("声音辅助目录", self.event_model_path), ("BGM / 音效处理", self.bgm_mode),
-                                                ("下载模型", self.download_profile), ("下载来源", self.download_source), ("HTTP 代理", self.proxy)]):
-            settings.addWidget(QLabel(title), row, 0)
-            settings.addWidget(widget, row, 1)
-        settings.addWidget(choose, 0, 2)
-        settings.addWidget(choose_japanese, 2, 2)
-        settings.addWidget(choose_events, 3, 2)
-        settings.addWidget(self.download_button, 8, 1)
-        settings.addWidget(self.resource_label, 9, 1, 1, 2)
-        settings.addWidget(clear, 10, 1)
-        settings.setRowStretch(11, 1)
-        tabs.addTab(settings_page, "模型与资源")
+        resources.addWidget(QLabel("翻译 API（可选）"), 0, 0)
+        resources.addLayout(api_row, 0, 1)
+        for row, (title, widget) in enumerate([
+            ("下载模型", self.download_profile),
+            ("下载来源", self.download_source),
+            ("HTTP 代理", self.proxy),
+        ], start=1):
+            resources.addWidget(QLabel(title), row, 0)
+            resources.addWidget(widget, row, 1)
+        resources.addWidget(self.download_button, 4, 1)
+        resources.addWidget(self.resource_label, 5, 1)
+        resources.addWidget(clear, 6, 1)
+        resources.setColumnStretch(1, 1)
+        resources.setRowStretch(7, 1)
+        tabs.addTab(resources_page, "资源")
+
         self.tabs = tabs
         layout.addWidget(tabs, 2)
-        footer = QHBoxLayout()
-        self.recognize_button = QPushButton("生成全部片段字幕")
+        self.footer_widget = QWidget()
+        footer = QHBoxLayout(self.footer_widget)
+        footer.setContentsMargins(0, 0, 0, 0)
+        self.recognize_button = QPushButton("提取原声并翻译")
         self.recognize_button.setStyleSheet("background:#245cc5;color:white;padding:9px 24px;font-weight:600")
         self.recognize_button.clicked.connect(lambda: self._guard(self.start_recognition))
-        self.retry_button = QPushButton("仅重识别选中片段")
+        self.retry_button = QPushButton("仅重跑选中片段")
         self.retry_button.clicked.connect(lambda: self._guard(lambda: self.start_recognition(True)))
+        self.auto_translate = QCheckBox("提取后自动翻译")
+        self.auto_translate.setChecked(True)
+        self.auto_translate.setToolTip("默认流程：先按原声语言提取干净原文，再自动上下文翻译为中文")
         self.progress = QProgressBar()
         self.progress.setRange(0, 1)
         self.progress.setValue(0)
@@ -181,11 +295,181 @@ class MainWindow(QMainWindow):
         self.cancel_button.clicked.connect(self.cancel_task)
         footer.addWidget(self.recognize_button)
         footer.addWidget(self.retry_button)
+        footer.addWidget(self.auto_translate)
         footer.addWidget(self.progress, 1)
         footer.addWidget(self.cancel_button)
-        layout.addLayout(footer)
-        self.statusBar().showMessage("就绪 · 环境音效不作为目标台词；歌声与特殊发声请重点回听")
+        layout.addWidget(self.footer_widget)
+        self.statusBar().showMessage("就绪")
         self.audio_track.currentIndexChanged.connect(self.player.set_track)
+        QShortcut(QKeySequence("Ctrl+Space"), self, activated=self.player.toggle)
+        QShortcut(QKeySequence("Ctrl+I"), self, activated=lambda: self.in_time.setText(format_time(self.player.player.position())))
+        QShortcut(QKeySequence("Ctrl+O"), self, activated=lambda: self.out_time.setText(format_time(self.player.player.position())))
+
+    def set_fullscreen_mode(self, mode: str):
+        if mode not in ("normal", "window", "screen"):
+            return
+        if mode != "normal" and mode == self.fullscreen_mode:
+            mode = "normal"
+        if mode == "normal":
+            if self.isFullScreen():
+                if self._pre_fullscreen_maximized:
+                    self.showMaximized()
+                else:
+                    self.showNormal()
+            self.menuBar().setVisible(True)
+            self.source_label.setVisible(True)
+            self.clip_box.setVisible(True)
+            self.tabs.setVisible(True)
+            self.footer_widget.setVisible(True)
+            self.statusBar().setVisible(True)
+            self.main_layout.setContentsMargins(16, 12, 16, 12)
+        elif mode == "window":
+            if self.isFullScreen():
+                if self._pre_fullscreen_maximized:
+                    self.showMaximized()
+                else:
+                    self.showNormal()
+            self.menuBar().setVisible(True)
+            self.source_label.setVisible(False)
+            self.clip_box.setVisible(False)
+            self.tabs.setVisible(False)
+            self.footer_widget.setVisible(False)
+            self.statusBar().setVisible(False)
+            self.main_layout.setContentsMargins(0, 0, 0, 0)
+        elif mode == "screen":
+            if self.fullscreen_mode == "normal":
+                self._pre_fullscreen_maximized = self.isMaximized()
+            self.menuBar().setVisible(False)
+            self.source_label.setVisible(False)
+            self.clip_box.setVisible(False)
+            self.tabs.setVisible(False)
+            self.footer_widget.setVisible(False)
+            self.statusBar().setVisible(False)
+            self.main_layout.setContentsMargins(0, 0, 0, 0)
+            self.showFullScreen()
+        self.fullscreen_mode = mode
+        self.player.set_fullscreen_state(mode)
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.KeyPress and isinstance(obj, QWidget) and obj.window() is self:
+            focus = QApplication.focusWidget()
+            if isinstance(focus, (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox)):
+                return super().eventFilter(obj, event)
+            key = event.key()
+            mods = event.modifiers()
+            if key == Qt.Key_Escape and self.fullscreen_mode != "normal":
+                self.set_fullscreen_mode("normal")
+                return True
+            if mods == Qt.NoModifier:
+                if key in (Qt.Key_Left, Qt.Key_Comma):
+                    self.player.step_frame(-1)
+                    return True
+                if key in (Qt.Key_Right, Qt.Key_Period):
+                    self.player.step_frame(1)
+                    return True
+                if key == Qt.Key_Space:
+                    self.player.toggle()
+                    return True
+                if key == Qt.Key_M:
+                    self.player.mute_checkbox.toggle()
+                    return True
+                if key == Qt.Key_BracketLeft:
+                    self.player.cycle_playback_rate(-1)
+                    return True
+                if key == Qt.Key_BracketRight:
+                    self.player.cycle_playback_rate(1)
+                    return True
+                if key in (Qt.Key_F, Qt.Key_F11):
+                    self.set_fullscreen_mode("screen")
+                    return True
+                if key == Qt.Key_W:
+                    self.set_fullscreen_mode("window")
+                    return True
+                if key in (Qt.Key_Up, Qt.Key_Down) and not isinstance(focus, (QTableWidget, QComboBox)):
+                    self.player.adjust_volume(5 if key == Qt.Key_Up else -5)
+                    return True
+            elif mods == Qt.ShiftModifier:
+                if key == Qt.Key_Left:
+                    self.player.seek_relative(-5000)
+                    return True
+                if key == Qt.Key_Right:
+                    self.player.seek_relative(5000)
+                    return True
+            elif mods == Qt.AltModifier and key in (Qt.Key_Return, Qt.Key_Enter):
+                self.set_fullscreen_mode("window")
+                return True
+        return super().eventFilter(obj, event)
+
+    def _model_slots(self):
+        return {
+            "baseline": (self.model_path, "model_path"),
+            "japanese": (self.japanese_model_path, "japanese_model_path"),
+            "events": (self.event_model_path, "event_model_path"),
+            "separator": (self.separator_model_path, "separator_model_path"),
+            "translator_ja": (self.translator_ja_path, "translator_ja_path"),
+            "translator_general": (self.translator_general_path, "translator_general_path"),
+        }
+
+    def _discover_models(self, root: Path) -> dict[str, list[str]]:
+        roots = [root / "resources/models", self.data_root / "models"]
+        found: dict[str, list[str]] = {k: [] for k in self._model_slots()}
+
+        def add(slot: str, p: Path):
+            s = str(p)
+            if s not in found[slot]:
+                found[slot].append(s)
+
+        for name in ("whisper-large-v2", "whisper-large-v3-turbo", "whisper-large-v3", "whisper-small"):
+            for base in roots:
+                cand = base / name
+                if (cand / "model.bin").is_file():
+                    add("baseline", cand)
+        for base in roots:
+            if base.is_dir():
+                for cand in sorted(base.iterdir()):
+                    if cand.is_dir() and (cand / "model.bin").is_file() and not cand.name.lower().startswith("anime-whisper"):
+                        add("baseline", cand)
+
+        for name in ("anime-whisper-fp16", "anime-whisper-int8"):
+            for base in roots:
+                cand = base / name
+                if (cand / "config.json").is_file():
+                    add("japanese", cand)
+        for base in roots:
+            if base.is_dir():
+                for cand in sorted(base.iterdir()):
+                    if cand.is_dir() and cand.name.lower().startswith("anime-whisper") and (cand / "config.json").is_file():
+                        add("japanese", cand)
+
+        for base in roots:
+            cand = base / "audio-events"
+            if (cand / "config.json").is_file():
+                add("events", cand)
+            if base.is_dir():
+                for sub in sorted(base.iterdir()):
+                    if sub.is_dir() and (sub / "model_quantized.onnx").is_file() and (sub / "config.json").is_file():
+                        add("events", sub)
+
+        for name, marker in (("bandit-v2", "bandit-spectral.onnx"), ("bgm-separator", "mrx.int8.onnx")):
+            for base in roots:
+                cand = base / name
+                if (cand / marker).is_file():
+                    add("separator", cand)
+        for base in roots:
+            if base.is_dir():
+                for sub in sorted(base.iterdir()):
+                    if sub.is_dir() and ((sub / "bandit-spectral.onnx").is_file() or (sub / "mrx.int8.onnx").is_file()):
+                        add("separator", sub)
+
+        for base in roots:
+            tr_dir = base / "translators"
+            if tr_dir.is_dir():
+                for gguf in sorted(tr_dir.glob("*.gguf")):
+                    if "sakura" in gguf.name.lower():
+                        add("translator_ja", gguf)
+                    else:
+                        add("translator_general", gguf)
+        return found
 
     def _restore_preferences(self):
         path = self.data_root / "preferences.json"
@@ -194,34 +478,135 @@ class MainWindow(QMainWindow):
             try:
                 saved = json.loads(path.read_text(encoding="utf-8"))
                 if not isinstance(saved, dict) or any(not isinstance(saved.get(key, ""), str) for key in (
-                        "model_path", "event_model_path", "japanese_model_path", "bgm_mode")):
+                        "model_path", "event_model_path", "japanese_model_path", "separator_model_path", "bgm_mode", "device",
+                        "translator_ja_path", "translator_general_path", "translator_api_url", "translator_api_model", "translator_api_key")):
                     raise ValueError("无效的偏好设置")
-                self.model_path.setText(saved.get("model_path", ""))
-                self.event_model_path.setText(saved.get("event_model_path", ""))
-                self.japanese_model_path.setText(saved.get("japanese_model_path", ""))
-                self.bgm_mode.setCurrentIndex(max(0, self.bgm_mode.findData(saved.get("bgm_mode", "original"))))
             except (ValueError, OSError):
                 saved = {}
-        if not self.model_path.text():
-            root = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[3]
-            for candidate in [root / "resources/models/whisper-small", self.data_root / "models/whisper-small"]:
-                if candidate.exists():
-                    self.model_path.setText(str(candidate))
-                    break
-        if not self.event_model_path.text() and "event_model_path" not in saved:
-            root = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[3]
-            for candidate in [root / "resources/models/audio-events", self.data_root / "models/audio-events"]:
-                if (candidate / "config.json").exists():
-                    self.event_model_path.setText(str(candidate))
-                    if "bgm_mode" not in saved:
-                        self.bgm_mode.setCurrentIndex(1)
-                    break
-        if not self.japanese_model_path.text() and "japanese_model_path" not in saved:
-            root = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[3]
-            for candidate in [root / "resources/models/anime-whisper-int8", self.data_root / "models/anime-whisper-int8"]:
-                if (candidate / "config.json").exists():
-                    self.japanese_model_path.setText(str(candidate))
-                    break
+
+        root = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[3]
+        discovered = self._discover_models(root)
+        saved_history = saved.get("model_history") if isinstance(saved.get("model_history"), dict) else {}
+        saved_selected = saved.get("model_selected") if isinstance(saved.get("model_selected"), dict) else {}
+        pruned = False
+
+        # Populate valid history + discovered local models for every slot.
+        for slot, (combo, pref_key) in self._model_slots().items():
+            raw_hist = saved_history.get(slot, [])
+            if isinstance(raw_hist, list):
+                if combo.load_history(raw_hist):
+                    pruned = True
+            for p in discovered.get(slot, []):
+                combo.add_path(p, select=False)
+
+        # Restore active selection & enabled checkbox per slot (pruning missing paths).
+        for slot, (combo, pref_key) in self._model_slots().items():
+            is_optional = combo._checkbox is not None
+            raw_active = saved.get(pref_key, "") if pref_key in saved else None
+            raw_remembered = saved_selected.get(slot, "") if isinstance(saved_selected.get(slot, ""), str) else ""
+
+            if not is_optional:
+                if raw_active:
+                    if combo._path_exists(raw_active):
+                        combo.add_path(raw_active, select=True)
+                    else:
+                        pruned = True
+                if not combo.selected_path() and combo.count() > 0:
+                    combo.add_path(combo.itemData(0), select=True)
+                continue
+
+            if raw_active is not None:
+                if raw_active == "":
+                    # Explicitly disabled: keep unchecked, but pre-select remembered or first valid path in dropdown.
+                    combo.setText("")
+                    if raw_remembered and combo._path_exists(raw_remembered):
+                        combo.add_path(raw_remembered, select=True, check=False)
+                    elif raw_remembered:
+                        pruned = True
+                    if not combo.selected_path() and combo.count() > 0:
+                        combo.add_path(combo.itemData(0), select=True, check=False)
+                elif combo._path_exists(raw_active):
+                    combo.add_path(raw_active, select=True, check=True)
+                else:
+                    # Saved active path no longer exists -> prune and leave disabled.
+                    pruned = True
+                    combo.setText("")
+                    if combo.count() > 0:
+                        combo.add_path(combo.itemData(0), select=True, check=False)
+            else:
+                # Key not present in saved preferences -> auto-enable if a local model was discovered.
+                if combo.count() > 0:
+                    combo.add_path(combo.itemData(0), select=True, check=True)
+                else:
+                    combo.setText("")
+
+        self.translator_api_url.setText(saved.get("translator_api_url", ""))
+        self.translator_api_model.setText(saved.get("translator_api_model", ""))
+        self.translator_api_key.setText(saved.get("translator_api_key", ""))
+        self.device.setCurrentIndex(max(0, self.device.findData(saved.get("device", "cpu"))))
+        if "bgm_mode" in saved:
+            self.bgm_mode.setCurrentIndex(max(0, self.bgm_mode.findData(saved.get("bgm_mode", "original"))))
+        elif self.event_model_path.text():
+            self.bgm_mode.setCurrentIndex(1)
+        else:
+            self.bgm_mode.setCurrentIndex(0)
+
+        auto_tr = saved.get("auto_translate", True)
+        self.auto_translate.setChecked(bool(auto_tr) if isinstance(auto_tr, bool) else True)
+        self._sync_recognize_button_text()
+
+        last_lang = saved.get("last_source_language", "")
+        if isinstance(last_lang, str) and self.language.findData(last_lang) >= 0:
+            self.language.setCurrentIndex(self.language.findData(last_lang))
+
+        if pruned and path.exists():
+            self._save_preferences()
+
+    def _connect_preference_signals(self):
+        self.device.currentIndexChanged.connect(lambda: self._save_preferences())
+        self.bgm_mode.currentIndexChanged.connect(lambda: self._save_preferences())
+        self.language.activated.connect(lambda: self._save_preferences())
+        self.auto_translate.toggled.connect(self._on_auto_translate_toggled)
+        self.model_path.changed.connect(lambda: self._save_preferences())
+        self.japanese_model_path.changed.connect(lambda: self._save_preferences())
+        self.event_model_path.changed.connect(self._on_event_slot_changed)
+        self.separator_model_path.changed.connect(self._on_separator_slot_changed)
+        self.translator_ja_path.changed.connect(lambda: self._save_preferences())
+        self.translator_general_path.changed.connect(lambda: self._save_preferences())
+        self.translator_api_url.editingFinished.connect(self._save_preferences)
+        self.translator_api_model.editingFinished.connect(self._save_preferences)
+        self.translator_api_key.editingFinished.connect(self._save_preferences)
+
+    def _sync_recognize_button_text(self):
+        self.recognize_button.setText("提取原声并翻译" if self.auto_translate.isChecked() else "仅提取原声字幕")
+
+    def _on_auto_translate_toggled(self, checked: bool):
+        self._sync_recognize_button_text()
+        self._save_preferences()
+
+    def _on_event_slot_changed(self):
+        if not self.event_model_path.is_enabled_checked():
+            if self.bgm_mode.currentData() in ("review", "conservative"):
+                self.bgm_mode.blockSignals(True)
+                self.bgm_mode.setCurrentIndex(0)
+                self.bgm_mode.blockSignals(False)
+        elif self.event_model_path.text() and self.bgm_mode.currentData() == "original":
+            self.bgm_mode.blockSignals(True)
+            self.bgm_mode.setCurrentIndex(1)
+            self.bgm_mode.blockSignals(False)
+        self._save_preferences()
+
+    def _on_separator_slot_changed(self):
+        if not self.separator_model_path.is_enabled_checked():
+            if self.bgm_mode.currentData() == "separate":
+                self.bgm_mode.blockSignals(True)
+                self.bgm_mode.setCurrentIndex(1 if self.event_model_path.text() else 0)
+                self.bgm_mode.blockSignals(False)
+        elif self.separator_model_path.text():
+            self.bgm_mode.blockSignals(True)
+            self.bgm_mode.setCurrentIndex(max(0, self.bgm_mode.findData("separate")))
+            self.bgm_mode.blockSignals(False)
+        self._save_preferences()
 
     def _guard(self, operation):
         try:
@@ -248,6 +633,7 @@ class MainWindow(QMainWindow):
             action.setEnabled(not busy)
         self.recognize_button.setEnabled(not busy and self.media is not None)
         self.retry_button.setEnabled(not busy and self.media is not None)
+        self.auto_translate.setEnabled(not busy)
         self.cancel_button.setEnabled(busy)
         self.progress.setRange(0, 0 if busy else 1)
         if not busy:
@@ -307,6 +693,8 @@ class MainWindow(QMainWindow):
         self.media = media
         self._preview_attempted = False
         self._pending_preview_error = ""
+        self._last_followed_cue_id = None
+        self.player.set_fps(media.fps)
         self.project = Project(source_path=str(media.path), source_fingerprint=fingerprint(media.path), duration_ms=media.duration_ms)
         self.project_path = None
         self.dirty = False
@@ -322,6 +710,9 @@ class MainWindow(QMainWindow):
         self.in_time.setText(format_time(0))
         self.out_time.setText(format_time(media.duration_ms))
         if media.audio_tracks:
+            detected_lang = _map_track_language(media.audio_tracks[0].language)
+            if detected_lang and self.language.findData(detected_lang) >= 0:
+                self.language.setCurrentIndex(self.language.findData(detected_lang))
             self.project.clips = [Clip("full", 0, media.duration_ms, self.language.currentData(), media.audio_tracks[0].index)]
         else:
             self.project.clips = [Clip("full", 0, media.duration_ms, self.language.currentData(), -1)]
@@ -339,12 +730,17 @@ class MainWindow(QMainWindow):
 
     def add_clip(self):
         candidate = self._clip_from_controls()
+        has_default_full = any(c.id == "full" and c.start_ms == 0 and c.end_ms == self.media.duration_ms for c in self.project.clips)
         existing = [c for c in self.project.clips if not (c.id == "full" and c.start_ms == 0 and c.end_ms == self.media.duration_ms)]
-        if any(c.id == "full" for c in self.project.clips) and self.project.cues:
-            raise ValueError("已有全片字幕，请先保存项目并删除全片片段，再重新切片")
+        if has_default_full and self.project.cues:
+            if QMessageBox.question(self, "替换全片片段", "添加手动片段将替换默认全片及其字幕，是否继续？",
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            self.project.cues = [c for c in self.project.cues if c.clip_id != "full"]
         validate_clips(existing + [candidate], self.media.duration_ms)
         self.project.clips = sorted(existing + [candidate], key=lambda c: c.start_ms)
         self.refresh_clips()
+        self.refresh_cues()
         self.mark_dirty()
 
     def selected_clip(self):
@@ -408,6 +804,42 @@ class MainWindow(QMainWindow):
     def refresh_cues(self):
         self.project.cues.sort(key=lambda c: (c.start_ms, c.end_ms))
         self.cue_table.refresh(self.project)
+        self._update_overlay_subtitle(self.player.player.position())
+
+    def _update_overlay_subtitle(self, ms: int):
+        mode = self.overlay_mode.currentData() if hasattr(self, "overlay_mode") else "bilingual"
+        active = []
+        active_row = -1
+        fallback_row = -1
+        for idx, c in enumerate(self.project.cues):
+            if not (c.start_ms <= ms < c.end_ms):
+                continue
+            if fallback_row < 0:
+                fallback_row = idx
+            if c.excluded:
+                continue
+            if active_row < 0:
+                active_row = idx
+            orig = c.text.strip()
+            trans = c.translation.strip()
+            if mode == "original":
+                line = orig
+            elif mode == "translation":
+                line = trans or orig
+            else:
+                line = f"{trans}\n{orig}" if (trans and orig and trans != orig) else (trans or orig)
+            if line:
+                active.append(line)
+        self.player.set_subtitle("\n".join(active))
+        follow_row = active_row if active_row >= 0 else fallback_row
+        if follow_row >= 0:
+            cue_id = self.project.cues[follow_row].id
+            changed = cue_id != self._last_followed_cue_id
+            self._last_followed_cue_id = cue_id
+            self.cue_table.set_active_row(follow_row, scroll=changed)
+        else:
+            self._last_followed_cue_id = None
+            self.cue_table.set_active_row(-1, scroll=False)
 
     def preview_cue(self, row):
         if 0 <= row < len(self.project.cues):
@@ -436,47 +868,46 @@ class MainWindow(QMainWindow):
         media = self.media
 
         def operation(cancel, progress):
-            progress("正在用通用模型补识别选中句；原结果保留，完成后可查看备选")
+            progress("正在用通用模型补识别选中句…")
             return recognize_clip(media, retry_clip, settings, self.cache, cancel)
 
         def accept(results):
             candidate = "\n".join(c.text for c in results if c.text.strip()).strip()
             if not candidate or not any(unicodedata.category(c)[0] in {"L", "N"} for c in candidate):
-                self.statusBar().showMessage("本次未得到备选文字，原结果已保留；可回听手动补录")
+                self.statusBar().showMessage("未识别出有效备选文字，原结果已保留")
                 return
             if candidate == cue.text:
                 self.statusBar().showMessage("备选文字与原结果相同，未作修改")
                 return
-            if QMessageBox.question(self, "查看补识别备选",
-                    f"原结果：{cue.text}\n\n备选文字：{candidate}\n\n备选也可能有错。采用这段文字？时间和导出勾选保持原状。",
+            if QMessageBox.question(self, "补识别备选",
+                    f"原结果：{cue.text}\n\n备选文字：{candidate}\n\n是否采用这段文字？（时间和导出勾选不变）",
                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
                 self.statusBar().showMessage("未采用备选，原结果已保留")
                 return
             original = cue.text
-            # Keep durable audit evidence separate from review flags, which
-            # are intentionally cleared by "确认已审核". The opaque evidence
-            # dict preserves compatibility with existing version-1 projects.
-            history = cue.audio_event.get("_text_retry_history", [])
-            if not isinstance(history, list):
-                history = []
-            cue.audio_event = {**cue.audio_event, "_text_retry_history": [*history,
-                {"before": original, "after": candidate}]}
+            cue.text_history.append({"before": original, "after": candidate})
             cue.text = candidate
-            cue.review_reasons = [("补识别前提示：" + reason if reason.startswith("仅有标点或符号") else reason)
-                                  for reason in cue.review_reasons]
-            cue.review_reasons.append("补识别原结果：" + original)
-            cue.review_reasons.append("已采用同语言通用模型备选，请回听审核发声与边界")
+            cue.review_reasons = [r for r in cue.review_reasons if not r.startswith("仅有标点或符号")]
+            cue.review_reasons.append(f"已采用补识别备选（原结果：{original}）")
             self.refresh_cues()
             self.mark_dirty()
-            self.statusBar().showMessage("已采用补识别备选；鼠标停在原文上可查看历史，请回听确认")
+            self.statusBar().showMessage("已采用补识别备选（悬停原文可查看历史）")
 
         self._start_task(operation, accept)
 
     def add_cue(self):
         clip = self.selected_clip()
         start = max(clip.start_ms, min(self.player.player.position(), clip.end_ms - 1))
-        self.project.cues.append(Cue(uuid4().hex, clip.id, start, min(start + 1000, clip.end_ms), "", ["手动补录发声文字"]))
+        new_id = uuid4().hex
+        self.project.cues.append(Cue(new_id, clip.id, start, min(start + 1000, clip.end_ms), "", ["手动补录发声文字"]))
         self.refresh_cues()
+        row = next((i for i, c in enumerate(self.project.cues) if c.id == new_id), -1)
+        if row >= 0:
+            self.cue_table.selectRow(row)
+            self.cue_table.setCurrentCell(row, 2)
+            item = self.cue_table.item(row, 2)
+            if item is not None:
+                self.cue_table.scrollToItem(item, QAbstractItemView.PositionAtCenter)
         self.mark_dirty()
 
     def delete_cues(self):
@@ -494,12 +925,59 @@ class MainWindow(QMainWindow):
     def _settings(self):
         return Settings(model_path=self.model_path.text().strip(), device=self.device.currentData(),
                         bgm_mode=self.bgm_mode.currentData(), event_model_path=self.event_model_path.text().strip(),
-                        japanese_model_path=self.japanese_model_path.text().strip())
+                        japanese_model_path=self.japanese_model_path.text().strip(),
+                        separator_model_path=self.separator_model_path.text().strip(),
+                        translator_ja_path=self.translator_ja_path.text().strip(),
+                        translator_general_path=self.translator_general_path.text().strip(),
+                        translator_api_url=self.translator_api_url.text().strip(),
+                        translator_api_key=self.translator_api_key.text().strip(),
+                        translator_api_model=self.translator_api_model.text().strip())
 
     def _save_preferences(self):
-        atomic_write(self.data_root / "preferences.json", json.dumps({"model_path": self.model_path.text().strip(),
-            "event_model_path": self.event_model_path.text().strip(), "bgm_mode": self.bgm_mode.currentData(),
-            "japanese_model_path": self.japanese_model_path.text().strip()}))
+        slots = self._model_slots()
+        payload = {
+            "model_path": self.model_path.text().strip(),
+            "device": self.device.currentData(),
+            "event_model_path": self.event_model_path.text().strip(),
+            "bgm_mode": self.bgm_mode.currentData(),
+            "japanese_model_path": self.japanese_model_path.text().strip(),
+            "separator_model_path": self.separator_model_path.text().strip(),
+            "translator_ja_path": self.translator_ja_path.text().strip(),
+            "translator_general_path": self.translator_general_path.text().strip(),
+            "translator_api_url": self.translator_api_url.text().strip(),
+            "translator_api_key": self.translator_api_key.text().strip(),
+            "translator_api_model": self.translator_api_model.text().strip(),
+            "auto_translate": self.auto_translate.isChecked(),
+            "last_source_language": self.language.currentData(),
+            "model_history": {slot: combo.history() for slot, (combo, _) in slots.items()},
+            "model_selected": {slot: combo.selected_path() for slot, (combo, _) in slots.items()},
+        }
+        atomic_write(self.data_root / "preferences.json", json.dumps(payload, ensure_ascii=False, indent=2))
+
+    def start_translation(self):
+        if not self.media or not self.project.cues:
+            raise ValueError("请先生成或导入字幕再执行翻译")
+        settings = self._settings()
+        self.project.settings = settings
+        self._save_preferences()
+        clips = [replace(c) for c in self.project.clips]
+        cues = [replace(c) for c in self.project.cues]
+        cue_by_id = {c.id: c for c in self.project.cues}
+        translated_count = [0]
+
+        def operation(cancel, progress):
+            for batch in translate_cues(clips, cues, settings, cancel, progress):
+                yield batch
+
+        def accept(batch):
+            for cue_id, text in batch:
+                if cue_id in cue_by_id:
+                    cue_by_id[cue_id].translation = text
+                    translated_count[0] += 1
+            self.refresh_cues()
+            self.mark_dirty()
+
+        self._start_task(operation, lambda _: self.statusBar().showMessage(f"上下文翻译完成 · 共更新 {translated_count[0]} 条译文"), accept)
 
     def start_recognition(self, selected_only=False):
         selected = self.selected_clip()
@@ -509,8 +987,11 @@ class MainWindow(QMainWindow):
                 validate_clips([pending], self.media.duration_ms)
                 self.project.clips = [pending]
                 self.refresh_clips()
+            elif QMessageBox.question(self, "应用片段修改", "当前片段设置已修改，是否先应用更改再开始识别？",
+                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) == QMessageBox.Yes:
+                self.update_clip()
             else:
-                raise ValueError("当前片段设置已修改，请先点“更新选中”保存，再开始识别")
+                return
         clips = [replace(self.selected_clip())] if selected_only else [replace(c) for c in self.project.clips]
         if not clips:
             raise ValueError("请添加至少一个片段")
@@ -524,19 +1005,66 @@ class MainWindow(QMainWindow):
         self.project.settings = settings
         self._save_preferences()
         media = self.media
+        auto_translate = self.auto_translate.isChecked()
+        has_translator = bool(
+            settings.translator_api_url.strip()
+            or settings.translator_ja_path.strip()
+            or settings.translator_general_path.strip()
+        )
+        translated_count = [0]
+        translation_skipped_no_model = [False]
+
         def operation(cancel, progress):
+            recognized_cues: list[Cue] = []
             for i, clip in enumerate(clips, 1):
-                progress(f"识别片段 {i}/{len(clips)} · {LANGUAGES[clip.language]} · {settings.device}；可随时取消")
+                progress(f"识别原声 {i}/{len(clips)} · {LANGUAGES[clip.language]} · {settings.device}")
                 cues = recognize_clip(media, clip, settings, self.cache, cancel)
-                if not cues:
-                    cues = [Cue(uuid4().hex, clip.id, clip.start_ms, clip.end_ms, "", ["未识别到文字，请回听是否遗漏人物发声"])]
-                yield (clip.id, cues)
+                recognized_cues.extend(cues)
+                yield ("cues", clip.id, cues)
+            if auto_translate:
+                clip_lang = {c.id: c.language for c in clips}
+                need_translate = any(
+                    not c.excluded and c.text.strip() and clip_lang.get(c.clip_id, "en") != "zh"
+                    for c in recognized_cues
+                )
+                if need_translate:
+                    if has_translator:
+                        for batch in translate_cues(clips, recognized_cues, settings, cancel, progress):
+                            yield ("translations", batch)
+                    else:
+                        translation_skipped_no_model[0] = True
+
         def accept(item):
-            clip_id, cues = item
-            self.project.cues = [c for c in self.project.cues if c.clip_id != clip_id] + cues
+            if item[0] == "cues":
+                _, clip_id, cues = item
+                self.project.cues = [c for c in self.project.cues if c.clip_id != clip_id] + cues
+            elif item[0] == "translations":
+                _, batch = item
+                cue_by_id = {c.id: c for c in self.project.cues}
+                for cue_id, text in batch:
+                    if cue_id in cue_by_id:
+                        cue_by_id[cue_id].translation = text
+                        translated_count[0] += 1
             self.refresh_cues()
             self.mark_dirty()
-        self._start_task(operation, lambda _: self.statusBar().showMessage("识别完成 · 请重点回听人物发声和背景歌声，字幕尚未人工校对"), accept)
+
+        def done(_):
+            total = len(self.project.cues)
+            review_count = sum(1 for c in self.project.cues if c.review_reasons and not c.excluded)
+            if total == 0:
+                self.statusBar().showMessage("识别完成 · 未检测到语音或发声")
+                return
+            parts = [f"共 {total} 条字幕"]
+            if translated_count[0]:
+                parts.append(f"已上下文翻译 {translated_count[0]} 条")
+            elif translation_skipped_no_model[0]:
+                parts.append("未启用翻译模型，已跳过自动翻译")
+            if review_count:
+                parts.append(f"{review_count} 条建议核对")
+            prefix = "提取并翻译完成" if translated_count[0] else "识别完成"
+            self.statusBar().showMessage(f"{prefix} · " + "，".join(parts))
+
+        self._start_task(operation, done, accept)
 
     def choose_model(self):
         path = QFileDialog.getExistingDirectory(self, "选择 CTranslate2 Whisper 模型目录")
@@ -546,7 +1074,7 @@ class MainWindow(QMainWindow):
     def _accept_model(self, path):
         info = inspect_model(Path(path))
         self.model_path.setText(info["path"])
-        self.resource_label.setText(f"本地模型可用 · {info['bytes'] / 1048576:.1f} MiB；实际兼容性在首次加载时验证")
+        self.resource_label.setText(f"多语言模型已就绪 · {info['bytes'] / 1048576:.1f} MiB")
         self._save_preferences()
 
     def choose_event_model(self):
@@ -558,7 +1086,13 @@ class MainWindow(QMainWindow):
         info = inspect_event_model(Path(path))
         self.event_model_path.setText(info["path"])
         self.bgm_mode.setCurrentIndex(1)
-        self.resource_label.setText("声音辅助模型已导入；默认只提示审核，不自动删除文字")
+        self.resource_label.setText("声音辅助模型已就绪")
+        self._save_preferences()
+
+    def clear_event_model(self):
+        self.event_model_path.clear()
+        self.bgm_mode.setCurrentIndex(0)
+        self.resource_label.setText("已关闭声音辅助分析")
         self._save_preferences()
 
     def choose_japanese_model(self):
@@ -569,7 +1103,55 @@ class MainWindow(QMainWindow):
     def _accept_japanese_model(self, path):
         info = inspect_model(Path(path))
         self.japanese_model_path.setText(info["path"])
-        self.resource_label.setText("日语发声模型已导入；日语片段将用多语言基线做独立对齐，其他语言不变")
+        self.resource_label.setText("日语发声模型已就绪（仅用于日语片段）")
+        self._save_preferences()
+
+    def clear_japanese_model(self):
+        self.japanese_model_path.clear()
+        self.resource_label.setText("已关闭日语专用模型（改用多语言基线）")
+        self._save_preferences()
+
+    def choose_separator_model(self):
+        path = QFileDialog.getExistingDirectory(self, "选择去 BGM 分离模型目录")
+        if path:
+            self._guard(lambda: self._accept_separator_model(path))
+
+    def _accept_separator_model(self, path):
+        info = inspect_separator_model(Path(path))
+        self.separator_model_path.setText(info["path"])
+        self.bgm_mode.setCurrentIndex(max(0, self.bgm_mode.findData("separate")))
+        self.resource_label.setText(f"去 BGM 分离模型已就绪 · {info['bytes'] / 1048576:.1f} MiB")
+        self._save_preferences()
+
+    def clear_separator_model(self):
+        self.separator_model_path.clear()
+        if self.bgm_mode.currentData() == "separate":
+            self.bgm_mode.setCurrentIndex(1 if self.event_model_path.text().strip() else 0)
+        self.resource_label.setText("已关闭去 BGM 分离模型")
+        self._save_preferences()
+
+    def choose_translator_ja(self):
+        path, _ = QFileDialog.getOpenFileName(self, "选择日语翻译 GGUF 模型", "", "GGUF 模型 (*.gguf);;全部文件 (*)")
+        if path:
+            self.translator_ja_path.setText(path)
+            self.resource_label.setText(f"日语翻译模型已就绪 · {Path(path).name}")
+            self._save_preferences()
+
+    def clear_translator_ja(self):
+        self.translator_ja_path.clear()
+        self.resource_label.setText("已关闭日语专用翻译模型")
+        self._save_preferences()
+
+    def choose_translator_general(self):
+        path, _ = QFileDialog.getOpenFileName(self, "选择通用翻译 GGUF 模型", "", "GGUF 模型 (*.gguf);;全部文件 (*)")
+        if path:
+            self.translator_general_path.setText(path)
+            self.resource_label.setText(f"通用翻译模型已就绪 · {Path(path).name}")
+            self._save_preferences()
+
+    def clear_translator_general(self):
+        self.translator_general_path.clear()
+        self.resource_label.setText("已关闭通用翻译模型")
         self._save_preferences()
 
     def start_download(self):
@@ -580,7 +1162,10 @@ class MainWindow(QMainWindow):
             return
         endpoint, proxy = self.download_source.currentData(), self.proxy.text().strip()
         target = Path(parent) / spec["folder"]
-        callback = self._accept_event_model if spec.get("kind") == "events" else self._accept_japanese_model if profile == "anime-int8" else self._accept_model
+        callback = (self._accept_event_model if spec.get("kind") == "events"
+                    else self._accept_separator_model if spec.get("kind") == "separator"
+                    else self._accept_japanese_model if profile in ("anime-int8", "anime-fp16")
+                    else self._accept_model)
         self._start_task(lambda cancel, progress: download_model(target, cancel=cancel, endpoint=endpoint, proxy=proxy, progress=progress, profile=profile), callback)
 
     def export_video(self, cached):
@@ -599,7 +1184,9 @@ class MainWindow(QMainWindow):
             if target.with_suffix(".srt").exists() and QMessageBox.question(self, "覆盖字幕", "同名 SRT 已存在，是否覆盖？") != QMessageBox.Yes:
                 return
         media = self.media
-        srt = render_srt([c for c in self.project.cues if c.clip_id == clip.id], clip.start_ms, clip.end_ms)
+        clip_cues = [c for c in self.project.cues if c.clip_id == clip.id]
+        srt_mode = self.overlay_mode.currentData() if (hasattr(self, "overlay_mode") and any(c.translation.strip() for c in clip_cues)) else "original"
+        srt = render_srt(clip_cues, clip.start_ms, clip.end_ms, mode=srt_mode)
         def operation(cancel, progress):
             progress("正在精确裁切并重新编码；原视频保持不变")
             result = export_clip(media, clip, target, cancel)
@@ -608,17 +1195,21 @@ class MainWindow(QMainWindow):
             return result
         self._start_task(operation, lambda result: self.statusBar().showMessage(f"{'已缓存' if cached else '已另存（字幕从零开始）'}：{result}"))
 
-    def export_srt_dialog(self):
+    def export_srt_dialog(self, mode: str = "original"):
         if not self.media:
             return
-        name, _ = QFileDialog.getSaveFileName(self, "导出原视频时间轴 SRT", self.media.path.stem + ".srt", "SubRip (*.srt)")
+        labels = {"original": ("导出原视频时间轴 SRT", ".srt"),
+                  "translation": ("导出原视频时间轴译文 SRT", ".zh.srt"),
+                  "bilingual": ("导出原视频时间轴双语 SRT", ".bilingual.srt")}
+        title, suffix = labels.get(mode, labels["original"])
+        name, _ = QFileDialog.getSaveFileName(self, title, self.media.path.stem + suffix, "SubRip (*.srt)")
         if name:
             def write():
                 target = Path(name)
                 if target.resolve() == self.media.path.resolve():
                     raise ValueError("字幕不能覆盖原视频")
-                atomic_write(target, render_srt(self.project.cues, end_ms=self.media.duration_ms))
-                self.statusBar().showMessage(f"已导出原视频时间轴字幕：{target}")
+                atomic_write(target, render_srt(self.project.cues, end_ms=self.media.duration_ms, mode=mode))
+                self.statusBar().showMessage(f"已导出：{target}")
             self._guard(write)
 
     def save_project_dialog(self):
@@ -663,7 +1254,13 @@ class MainWindow(QMainWindow):
                 self.device.setCurrentIndex(self.device.findData(project.settings.device))
                 self.event_model_path.setText(project.settings.event_model_path)
                 self.japanese_model_path.setText(project.settings.japanese_model_path)
-                self.bgm_mode.setCurrentIndex(self.bgm_mode.findData(project.settings.bgm_mode))
+                self.separator_model_path.setText(project.settings.separator_model_path)
+                self.translator_ja_path.setText(project.settings.translator_ja_path)
+                self.translator_general_path.setText(project.settings.translator_general_path)
+                self.translator_api_url.setText(project.settings.translator_api_url)
+                self.translator_api_model.setText(project.settings.translator_api_model)
+                self.translator_api_key.setText(project.settings.translator_api_key)
+                self.bgm_mode.setCurrentIndex(max(0, self.bgm_mode.findData(project.settings.bgm_mode)))
                 self.refresh_clips()
                 self.refresh_cues()
             self._start_task(load, accept)
@@ -683,5 +1280,8 @@ class MainWindow(QMainWindow):
         if self.isVisible() and not self._may_discard():
             event.ignore()
             return
+        app = QApplication.instance()
+        if app is not None:
+            app.removeEventFilter(self)
         self.player.player.stop()
         event.accept()

@@ -91,7 +91,7 @@ try:
         save_project(window.project, path)
         window.project = load_project(path)
         window.refresh_cues()
-        assert window.cue_table.item(0, 3).text() == "已审核"
+        assert window.cue_table.item(0, 4).text() == "正常"
         assert "原结果：…" in window.cue_table.item(0, 2).toolTip()
         restored = window.project
         srt = render_srt(restored.cues)

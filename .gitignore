@@ -1,5 +1,6 @@
 .venv/
 __pycache__/
+*.pyc
 .pytest_cache/
 *.egg-info/
 .superpowers/
@@ -10,6 +11,7 @@ evaluation/audio/
 evaluation/results/
 *.log
 test*.mp4
+/icon.png
 evaluation/*probe.json
 release/
 evaluation/release-verify-request.json

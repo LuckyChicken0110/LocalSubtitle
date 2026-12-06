@@ -20,16 +20,25 @@ def parse_time(text: str) -> int:
     return ((hours * 60 + minutes) * 60 + seconds) * 1000 + int((match[4] or "0").ljust(3, "0"))
 
 
-def render_srt(cues: list[Cue], start_ms=0, end_ms=None) -> str:
+def render_srt(cues: list[Cue], start_ms=0, end_ms=None, *, mode: str = "original") -> str:
     if start_ms < 0 or (end_ms is not None and end_ms <= start_ms):
         raise ValueError("无效的导出范围")
+    if mode not in ("original", "translation", "bilingual"):
+        raise ValueError("不支持的字幕导出模式")
     blocks = []
     for cue in sorted(cues, key=lambda c: (c.start_ms, c.end_ms)):
         if cue.excluded:
             continue
         start = max(cue.start_ms, start_ms)
         end = min(cue.end_ms, end_ms) if end_ms is not None else cue.end_ms
-        text = cue.text.replace("\r\n", "\n").replace("\r", "\n").strip()
+        orig = cue.text.replace("\r\n", "\n").replace("\r", "\n").strip()
+        trans = cue.translation.replace("\r\n", "\n").replace("\r", "\n").strip()
+        if mode == "original":
+            text = orig
+        elif mode == "translation":
+            text = trans or orig
+        else:
+            text = f"{trans}\n{orig}" if (trans and orig and trans != orig) else (trans or orig)
         if end <= start or not text:
             continue
         # Empty lines are block separators in SRT, not in-cue paragraphs.
