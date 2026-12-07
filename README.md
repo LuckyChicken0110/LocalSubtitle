@@ -18,7 +18,7 @@
   - 日语自动路由至 `Sakura-7B-Qwen2.5-v1.0`（IQ4_XS，约 4.0 GiB）；
   - 英语/韩语等自动路由至 `Qwen2.5-7B-Instruct-abliterated`（Q4_K_M，约 4.4 GiB）；
   - 也可在“资源”页接入任意 OpenAI 兼容 API；
-  - 识别子进程与 `llama-server` 均严格隔离、串行加载，单次仅驻留一个模型，结束后立刻回收 100% 显存（16 GB 显存在后台挂游戏/其他进程时依然稳妥）。
+  - 识别子进程与 `llama-server` 均严格隔离、串行加载，单次仅驻留一个模型，结束后立刻回收 100% 显存。
 - **高质量语音与发声/BGM 处理**：
   - 支持 `whisper-large-v2`（真实日语/英语推荐）、`anime-whisper-fp16`（二次元/Galgame 发声专精）等 CTranslate2 Whisper 模型；
   - 支持 AudioSet AST 声音辅助与 **BandIt-v2** 48 kHz 三轨音乐分离（`mix - music` 保留人物发声并标记/过滤纯歌声与环境音，可勾选一键恢复）；
